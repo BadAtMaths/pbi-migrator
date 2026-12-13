@@ -13,6 +13,15 @@ build/
 *.p8
 *.pem
 connections.toml
+config.toml
+credentials*.json
+*credentials*
+*secret*
+*.key
+*.pfx
+*.p12
+rsa_key*
+.snowflake/
 
 # Power BI binaries and data caches (they can contain data rows)
 *.pbix
