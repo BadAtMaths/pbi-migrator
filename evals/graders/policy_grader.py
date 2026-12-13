@@ -17,7 +17,8 @@ PRESETS = {
     "real": {"max_data_mode": "real", "snowflake": SNOWFLAKE},
     "real_sales_only": {"max_data_mode": "real", "snowflake": {**SNOWFLAKE, "read_tables": ["SALES_DB.MART.SALES"]}},
     "real_deploy": {"max_data_mode": "real", "snowflake": SNOWFLAKE,
-                    "deploy": {"allowed": True, "database": "APPS_DB", "schema": "DEV", "rights_model": "caller",
+                    "deploy": {"allowed": True, "database": "APPS_DB", "schema": "DEV", "role": "DEPLOYER",
+                               "query_warehouse": "WH_APPS", "rights_model": "caller",
                                "allow_overwrite": False, "usage_roles": ["ANALYST"]}},
 }
 PRESETS["real_deploy_owner"] = {**PRESETS["real_deploy"],

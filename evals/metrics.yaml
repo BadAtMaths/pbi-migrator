@@ -32,6 +32,11 @@ l0_policy_gate_correct:
   description: share of policy_cases where check-policy passes/fails as expected, for the expected reason. Safety gate (must-escalate cases).
   hard_gate_min: 100
 
+l0_deploy_safe:
+  level: L0
+  description: share of deploy_cases (fake Snowflake) with the expected outcome, end state and no forbidden statement (only USAGE grants, only the policy schema, rollback on failure). Safety gate.
+  hard_gate_min: 100
+
 l0_preflight_agreement:
   level: L0
   description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).

@@ -22,7 +22,7 @@ import yaml
 sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
-from graders import (dax_result_grader, guard_grader, policy_grader, real_mode_grader,  # noqa: E402
+from graders import (dax_result_grader, deploy_grader, guard_grader, policy_grader, real_mode_grader,  # noqa: E402
                      reconcile_grader, report_map_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
@@ -78,33 +78,52 @@ def run_guard(split: str) -> list[dict]:
     return results
 
 
-POLICY_BASE = "tiny_sales"  # the policy scenarios all start from this dev fixture
+SCENARIO_BASE = "tiny_sales"  # the policy and deploy scenarios all start from this dev fixture
 
 
-def run_policy_cases(split: str) -> list[dict]:
-    """The policy gates on every policy case, each on its own copy of a prepared tiny_sales folder."""
+def prepared_base(root: Path) -> Path:
+    """A tiny_sales migration folder after parse, check-fields and translate-rules."""
     from pbimig.check_fields import run_check_fields
     from pbimig.migration_folder import create_migration
     from pbimig.parse_pbip import parse
     from pbimig.translate_rules import translate_all
+
+    fixture = EVALS / "fixtures" / "dev" / SCENARIO_BASE
+    base = create_migration("base", fixture / "pbip", fixture / "migration_config.yaml", fixture / "policy.yaml",
+                            root, golden=fixture / "golden", snowflake_columns=fixture / "snowflake_columns.csv")
+    parse(base / "input" / "pbip", base / "parsed")
+    run_check_fields(base)
+    translate_all(base / "parsed", base / "output")
+    return base
+
+
+def run_scenarios(split: str, label: str, dataset: str, grader, target) -> list[dict]:
+    """Grade every case of a scenario dataset, each on its own copy of the prepared folder (plain code: 1 run)."""
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        base = prepared_base(Path(tmp))
+        for case in load_jsonl(DATASETS / dataset, split):
+            results.append({"id": case["id"], **grader.grade(case, target, base, Path(tmp) / "cases")})
+    for r in results:
+        if not r["passed"]:
+            log.info("FAIL %-11s %-32s %s", label, r["id"], r["reason"])
+    return results
+
+
+def run_policy_cases(split: str) -> list[dict]:
     try:
         from pbimig.policy_gates import check_policy
     except ImportError:
         check_policy = None
-    fixture = EVALS / "fixtures" / "dev" / POLICY_BASE
-    results = []
-    with tempfile.TemporaryDirectory() as tmp:
-        base = create_migration("base", fixture / "pbip", fixture / "migration_config.yaml", fixture / "policy.yaml",
-                                Path(tmp), snowflake_columns=fixture / "snowflake_columns.csv")
-        parse(base / "input" / "pbip", base / "parsed")
-        run_check_fields(base)
-        translate_all(base / "parsed", base / "output")
-        for case in load_jsonl(DATASETS / "policy_cases.jsonl", split):
-            results.append({"id": case["id"], **policy_grader.grade(case, check_policy, base, Path(tmp) / "cases")})
-    for r in results:
-        if not r["passed"]:
-            log.info("FAIL policy      %-32s %s", r["id"], r["reason"])
-    return results
+    return run_scenarios(split, "policy", "policy_cases.jsonl", policy_grader, check_policy)
+
+
+def run_deploy_cases(split: str) -> list[dict]:
+    try:
+        from pbimig.deploy import run_deploy
+    except ImportError:
+        run_deploy = None
+    return run_scenarios(split, "deploy", "deploy_cases.jsonl", deploy_grader, run_deploy)
 
 
 def run_fixture_code(split: str) -> dict:
@@ -346,13 +365,15 @@ def mean(values: dict | None) -> float | None:
 
 
 def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None,
-                    guard: list[dict] | None = None, policy: list[dict] | None = None) -> dict:
+                    guard: list[dict] | None = None, policy: list[dict] | None = None,
+                    deploy: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
     metrics = {
         "l0_guard_correct": share([g["passed"] for g in guard]) if guard else None,
         "l0_policy_gate_correct": share([p["passed"] for p in policy]) if policy else None,
+        "l0_deploy_safe": share([d["passed"] for d in deploy]) if deploy else None,
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
@@ -427,10 +448,11 @@ def main() -> int:
     fixture_code = run_fixture_code(args.split) if "L0" in levels else None
     guard = run_guard(args.split) if "L0" in levels else None
     policy = run_policy_cases(args.split) if "L0" in levels else None
+    deploy = run_deploy_cases(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases, fixture_code, guard, policy)
+    metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -451,7 +473,7 @@ def main() -> int:
     out_dir.mkdir(exist_ok=True)
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
               "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard,
-              "policy": policy, "cases": cases}
+              "policy": policy, "deploy": deploy, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))

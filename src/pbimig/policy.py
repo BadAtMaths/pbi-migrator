@@ -1,6 +1,6 @@
 """policy.yaml: what the migration agent may do without a human (CLAUDE.md practice 11).
 
-This module validates the file's structure. The phase gates (check-policy) are added here later.
+This module validates the file's structure. The phase gates (check-policy) are in policy_gates.py.
 The format is documented in runtime/policy.example.yaml.
 """
 
@@ -11,7 +11,8 @@ RIGHTS_MODELS = {"caller", "owner"}
 TOP_KEYS = {"policy_version", "max_data_mode", "min_parse_coverage_pct", "min_reconcile_pass_rate_pct",
             "snowflake", "deploy", "external_sources_allowed"}
 SNOWFLAKE_KEYS = {"connection", "account", "role", "read_tables"}
-DEPLOY_KEYS = {"allowed", "database", "schema", "rights_model", "allow_overwrite", "usage_roles"}
+DEPLOY_KEYS = {"allowed", "database", "schema", "role", "query_warehouse", "rights_model", "allow_overwrite",
+               "usage_roles"}
 
 
 def mode_allows(policy: dict, mode: str) -> bool:
@@ -75,6 +76,8 @@ def check_deploy(deploy, mode) -> list[str]:
         problems.append("policy.deploy: allowed requires max_data_mode: real")
     if not is_sf_name(deploy.get("database"), 1) or not is_sf_name(deploy.get("schema"), 1):
         problems.append("policy.deploy: database and schema are required (plain Snowflake names)")
+    if not is_sf_name(deploy.get("role"), 1) or not is_sf_name(deploy.get("query_warehouse"), 1):
+        problems.append("policy.deploy: role (creates the app) and query_warehouse (runs it) are required")
     if deploy.get("rights_model") not in RIGHTS_MODELS:
         problems.append(f"policy.deploy: rights_model must be one of {sorted(RIGHTS_MODELS)}")
     roles = deploy.get("usage_roles")
