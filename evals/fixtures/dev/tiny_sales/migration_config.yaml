@@ -1,4 +1,6 @@
-# Fixture config. Golden CSVs are added when reconcile is built.
+# Fixture config. Golden CSVs (golden/) are hand-computed from snowflake_data/ the way Power BI shows them:
+#   Total Sales 300; by region East 110 (80+30), North 40, West 150 (100+50); South has no sales (hidden);
+#   Margin % = profit / amount: East 14/110, North -4/40, West 25/150.
 config_version: 1
 report_name: Tiny Sales
 app_name: TINY_SALES_APP
@@ -7,4 +9,19 @@ scope:
 critical_kpis:
   - measure:sales[Total Sales]
 source_mapping: {}
-golden: []
+golden:
+  - file: overview_card01.csv
+    visual: visual:card01
+    selections: {}
+  - file: overview_bar01.csv
+    visual: visual:bar01
+    selections: {}
+  - file: overview_table01.csv
+    visual: visual:table01
+    selections: {}
+  - file: overview_bar01_west.csv
+    visual: visual:bar01
+    selections: {store_region: [West]}
+  - file: overview_card01_east.csv
+    visual: visual:card01
+    selections: {store_region: [east]}   # lower case on purpose: slicers match text case-insensitively

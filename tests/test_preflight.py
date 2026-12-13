@@ -22,6 +22,7 @@ REAL = {**EXAMPLE_POLICY, "max_data_mode": "real"}
 
 
 def new_folder(tmp_path, name="tiny", **kwargs) -> Path:
+    kwargs.setdefault("golden", FIXTURE / "golden")  # the fixture config lists golden files
     return create_migration(name, FIXTURE / "pbip", FIXTURE / "migration_config.yaml", FIXTURE / "policy.yaml",
                             tmp_path / "migrations", **kwargs)
 
@@ -127,7 +128,7 @@ def test_preflight_failures(tmp_path):
     folder = new_folder(tmp_path)
     (folder / "input" / "pbip" / "TinySales.SemanticModel" / ".pbi").mkdir()     # cache slipped in
     config = yaml.safe_load((folder / "input" / "migration_config.yaml").read_text(encoding="utf-8"))
-    config["golden"] = [{"file": "overview_bar01.csv", "visual": "visual:bar01"}]  # listed, not present
+    config["golden"] = [{"file": "missing_export.csv", "visual": "visual:bar01"}]  # listed, not present
     (folder / "input" / "migration_config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     (folder / "policy.yaml").write_text("policy_version: 1\nmax_data_mode: [", encoding="utf-8")
     problems = failed(run_preflight(folder))
@@ -135,7 +136,7 @@ def test_preflight_failures(tmp_path):
     assert "not valid YAML" in problems["policy"]
     assert "skipped" in problems["golden"] and "skipped" in problems["snowflake"]
     (folder / "policy.yaml").write_text(yaml.safe_dump(EXAMPLE_POLICY), encoding="utf-8")
-    assert "overview_bar01.csv" in failed(run_preflight(folder))["golden"]
+    assert "missing_export.csv" in failed(run_preflight(folder))["golden"]
 
 
 def test_preflight_needs_a_folder_made_by_the_script(tmp_path):
@@ -171,6 +172,6 @@ def test_cli_and_script(tmp_path):
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     args = ["--pbip", str(FIXTURE / "pbip"), "--config", str(FIXTURE / "migration_config.yaml"),
-            "--policy", str(FIXTURE / "policy.yaml"), "--root", str(tmp_path / "m")]
+            "--policy", str(FIXTURE / "policy.yaml"), "--golden", str(FIXTURE / "golden"), "--root", str(tmp_path / "m")]
     assert script.main(["--name", "tiny"] + args) == 0
     assert script.main(["--name", "tiny"] + args) == 2  # exists: not created again

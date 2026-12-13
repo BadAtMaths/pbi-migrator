@@ -17,3 +17,4 @@ golden:                           # CSV exports from Power BI, stored in input/g
   - file: overview_sales_by_region.csv
     visual: visual:bar01
     selections: {}                # slicer state when exported, e.g. {store_region: [West]}
+    # role: ANALYST_WEST          # only for RLS reports: the role the export was taken as (2+ roles needed)

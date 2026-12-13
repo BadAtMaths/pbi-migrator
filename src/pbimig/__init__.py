@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data. The others exit with an error until they are built.
+Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, reconcile. The others exit with an error until they are built.
 """
 
 import argparse
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 log = logging.getLogger("pbimig")
-NOT_BUILT = ["inventory", "reconcile", "deploy", "metrics"]
+NOT_BUILT = ["inventory", "deploy", "metrics"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     p_pol = sub.add_parser("check-policy", help="policy gate for a phase (plan, cutover, deploy)")
     p_pol.add_argument("--phase", required=True, choices=["plan", "cutover", "deploy"])
     p_pol.add_argument("--folder", type=Path, default=Path("."))
+    p_rec = sub.add_parser("reconcile", help="compare app queries with golden Power BI exports")
+    p_rec.add_argument("--folder", type=Path, default=Path("."))
     p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
     p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
@@ -53,6 +55,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if run_check_fields(args.folder)["passed"] else 1
         except InputError as exc:
             log.error("check-fields: invalid input: %s", exc)
+            return 2
+    if args.command == "reconcile":
+        from pbimig.reconcile import run_reconcile
+        from pbimig.yaml_rules import InputError
+        try:
+            return 0 if run_reconcile(args.folder)["passed"] else 1
+        except InputError as exc:
+            log.error("reconcile: %s", exc)
             return 2
     if args.command == "check-policy":
         from pbimig.policy_gates import check_policy

@@ -9,7 +9,7 @@ import re
 from pbimig.yaml_rules import is_sf_name, secret_keys, unknown_keys
 
 TOP_KEYS = {"config_version", "report_name", "app_name", "scope", "critical_kpis", "source_mapping", "golden"}
-GOLDEN_KEYS = {"file", "visual", "selections"}
+GOLDEN_KEYS = {"file", "visual", "selections", "role"}  # role: the RLS role the export was taken as
 ITEM_ID = re.compile(r"^(measure|visual):.+")
 GOLDEN_FILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*\.csv$")  # a plain file name inside input/golden/
 
@@ -65,4 +65,6 @@ def check_golden(golden) -> list[str]:
         selections = entry.get("selections", {})
         if not isinstance(selections, dict) or not all(isinstance(v, list) for v in selections.values()):
             problems.append(f"{where}: selections must map a slicer parameter to a list of values")
+        if "role" in entry and not (isinstance(entry["role"], str) and is_sf_name(entry["role"], 1)):
+            problems.append(f"{where}: role must be a plain Snowflake role name")
     return problems
