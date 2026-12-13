@@ -1,0 +1,3 @@
+relationship a1b2c3d4-0000-0000-0000-000000000001
+	fromColumn: sales.store_id
+	toColumn: store.store_id

@@ -1,0 +1,20 @@
+table store
+
+	column store_id
+		dataType: int64
+		sourceColumn: STORE_ID
+
+	column region
+		dataType: string
+		sourceColumn: REGION
+
+	partition store = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases("example.snowflakecomputing.com", "ANALYTICS_WH"),
+				    DB = Source{[Name="SALES_DB",Kind="Database"]}[Data],
+				    Schema = DB{[Name="MART",Kind="Schema"]}[Data],
+				    Tbl = Schema{[Name="STORE",Kind="Table"]}[Data]
+				in
+				    Tbl

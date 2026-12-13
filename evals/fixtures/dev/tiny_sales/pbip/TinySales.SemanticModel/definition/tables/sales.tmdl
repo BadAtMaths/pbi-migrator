@@ -1,0 +1,51 @@
+/// Order lines (synthetic fixture)
+table sales
+	lineageTag: 11111111-0000-0000-0000-000000000001
+
+	measure 'Total Sales' = SUM(sales[amount])
+		formatString: #,0.00
+
+	measure 'Total Profit' = SUM(sales[profit])
+		formatString: #,0.00
+
+	/// Profit as a share of sales; blank when there are no sales
+	measure 'Margin %' =
+			DIVIDE(
+			    [Total Profit],
+			    [Total Sales]
+			)
+		formatString: 0.0%
+
+	measure 'Order Count' = COUNTROWS(sales)
+
+	column order_id
+		dataType: int64
+		sourceColumn: ORDER_ID
+
+	column order_date
+		dataType: dateTime
+		sourceColumn: ORDER_DATE
+
+	column store_id
+		dataType: int64
+		isHidden
+		sourceColumn: STORE_ID
+
+	column amount
+		dataType: decimal
+		sourceColumn: AMOUNT
+
+	column profit
+		dataType: decimal
+		sourceColumn: PROFIT
+
+	partition sales = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases("example.snowflakecomputing.com", "ANALYTICS_WH"),
+				    DB = Source{[Name="SALES_DB",Kind="Database"]}[Data],
+				    Schema = DB{[Name="MART",Kind="Schema"]}[Data],
+				    Tbl = Schema{[Name="SALES",Kind="Table"]}[Data]
+				in
+				    Tbl

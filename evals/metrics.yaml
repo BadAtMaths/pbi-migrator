@@ -12,6 +12,11 @@ l0_unit_pass_rate:
   description: pytest tests passing (src/ + graders + dataset self-checks)
   hard_gate_min: 100
 
+l0_parse_coverage:
+  level: L0
+  description: average parse coverage of the set's fixtures (declarations and report elements understood)
+  tolerance_pts: 0
+
 l1_dax_accuracy:
   level: L1
   description: DAX translations whose result rows match expected_rows

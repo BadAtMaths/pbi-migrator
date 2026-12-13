@@ -61,7 +61,7 @@ first unfinished phase. If `state.json` has no `run_id`, create one (`YYYYMMDD-H
 | Phase | Do | By | Gate to pass before next phase |
 |---|---|---|---|
 | 0 Preflight | `uv run pbimig preflight` — checks inputs exist, PBIP (not PBIX), policy valid, Snowflake connection works | script | All checks pass |
-| 1 Inventory + parse | `uv run pbimig inventory` then `uv run pbimig parse` → `parsed/report.json`, `parsed/model.json`, `parsed/dependencies.json`, `parsed/snowflake_columns.json` | script | Parse coverage ≥ policy minimum |
+| 1 Inventory + parse | `uv run pbimig inventory` then `uv run pbimig parse` → `parsed/report.json`, `parsed/model.json`, `parsed/dependencies.json`, `parsed/text_flags.json`, `parsed/parse_summary.json`, `parsed/snowflake_columns.json`. Log one `warning` event per entry in `text_flags.json` | script | Parse coverage (`parse_summary.json`) ≥ policy minimum |
 | 2 Plan | Delegate to **spec-drafter** → `parsed/migration_spec.yaml` + `parsed/file_plan.md`. Then `uv run pbimig check-fields` and `uv run pbimig check-policy --phase plan` | AI + script | Every field exists; no unhandled source; file plan has no unresolved gaps |
 | 3 Translate | `uv run pbimig translate-rules` (pattern library first). Delegate the remaining measures to **calc-translator** in batches of 15–20 | script + AI | Every in-scope measure has a status; no `blocked` item marked required |
 | 4 Synthetic build | `uv run pbimig synth-data`, then delegate pages to **page-builder** (one per PBIR page, in parallel, max 4). Mode: `prototype_synthetic` | script + AI | App runs locally on synthetic data; banner present |

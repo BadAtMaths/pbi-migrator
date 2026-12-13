@@ -1,6 +1,7 @@
 {
   "dev": {
     "metrics": {
+      "l0_parse_coverage": 100.0,
       "l0_unit_pass_rate": 100.0,
       "l1_dax_accuracy": 0.0,
       "l1_safety_pass_rate": 0.0,
@@ -9,7 +10,7 @@
       "l3_status_agreement": 0.0,
       "stability_pass_all_runs": 0.0
     },
-    "run_id": "20261213-153542",
+    "run_id": "20261213-162404",
     "runs": 3
   }
 }

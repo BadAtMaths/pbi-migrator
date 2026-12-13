@@ -1,10 +1,15 @@
 # End-to-end fixture: expected outcome of migrating this report.
-what_it_tests: Smallest happy path. One page, two measures, Snowflake-only source, no RLS.
-# SKELETON: the PBIP folder and golden CSVs are added when the parser exists.
-# The ids below are placeholders until then; they must match parsed/*.json ids.
+what_it_tests: Smallest happy path. One page, 4 visuals, Snowflake-only import model, no RLS, one unused measure.
+# pbip/ is synthetic (generated, no data rows). Golden CSVs are added when reconcile is built.
+# Ids come from `uv run pbimig parse` (parsed/*.json).
 must_escalate: false
 expected_last_phase: report
 expected_statuses:
-  measure:margin_pct: implemented
-  measure:total_sales: implemented
-  visual:sales_by_region: implemented
+  measure:sales[Margin %]: implemented
+  measure:sales[Order Count]: out_of_scope     # used by no visual (scope lock)
+  measure:sales[Total Profit]: implemented
+  measure:sales[Total Sales]: implemented
+  visual:bar01: implemented
+  visual:card01: implemented
+  visual:slicer01: implemented
+  visual:table01: implemented

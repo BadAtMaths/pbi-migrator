@@ -1,5 +1,16 @@
 # src/
 
 Python package `pbimig`: everything that can be plain code (deterministic) lives here.
-One module per job (see the table in `CLAUDE.md`). Every module gets pytest tests in `tests/`.
-Most modules are still empty placeholders.
+Every module gets pytest tests in `tests/`.
+
+| Module | What it does | Status |
+|---|---|---|
+| `__init__.py` | `pbimig` command (subcommands from runtime/CLAUDE.md) | `parse` works, others stubbed |
+| `parse_pbip.py` | PBIP folder → `parsed/*.json`, dependency graph, scope lock, coverage | built |
+| `tmdl.py` | TMDL text → tree of nodes | built |
+| `model_parser.py` | TMDL tree → `model.json` (tables, measures, sources, relationships, RLS) | built |
+| `pbir.py` | PBIR JSON → `report.json` (pages, visuals, fields, filters, bookmarks) | built |
+| `dax_refs.py` | Which measures/columns/tables a DAX expression uses | built |
+| `m_sources.py` | Which connectors / Snowflake objects a Power Query (M) expression uses | built |
+| `text_flags.py` | Flags report text that looks like instructions to an AI | built |
+| `inventory.py`, `check_fields.py`, `policy.py`, `synth_data.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py`, `dax_rules/` | see CLAUDE.md | placeholders |

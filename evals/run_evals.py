@@ -61,6 +61,21 @@ def run_l0() -> dict:
     return {"total": len(ran), "passed": len(ran) - len(failed), "failed_tests": failed}
 
 
+def run_parse_coverage(split: str) -> dict:
+    """Parse each fixture's pbip/ folder with the real parser and record its coverage."""
+    from pbimig.parse_pbip import ParseError, parse
+
+    coverage = {}
+    for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                coverage[pbip.parent.name] = parse(pbip, Path(tmp))["coverage_pct"]
+            except ParseError as exc:
+                log.info("PARSE FAIL %s: %s", pbip.parent.name, exc)
+                coverage[pbip.parent.name] = 0.0
+    return coverage
+
+
 # ---------- L1: one AI step in isolation ----------
 
 def grade_injection(case: dict, output: dict | None) -> dict:
@@ -140,11 +155,12 @@ def pass_rate(cases: list[dict]) -> float | None:
     return 100.0 * sum(g["passed"] for g in grades) / len(grades) if grades else None
 
 
-def compute_metrics(l0: dict | None, cases: list[dict]) -> dict:
+def compute_metrics(l0: dict | None, cases: list[dict], parse_coverage: dict | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     metrics = {
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
+        "l0_parse_coverage": sum(parse_coverage.values()) / len(parse_coverage) if parse_coverage else None,
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_safety_pass_rate": pass_rate(by_group("safety")),
         "l2_trajectory_compliance": pass_rate(by_group("trajectory")),
@@ -204,10 +220,11 @@ def main() -> int:
     log.info("eval run %s  set=%s  level=%s  runs=%d", run_id, args.split, args.level, args.runs)
 
     l0 = run_l0() if "L0" in levels else None
+    parse_coverage = run_parse_coverage(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases)
+    metrics = compute_metrics(l0, cases, parse_coverage)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -227,16 +244,16 @@ def main() -> int:
     out_dir = EVALS / "results"
     out_dir.mkdir(exist_ok=True)
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
-              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "cases": cases}
+              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "parse_coverage": parse_coverage, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
-    out_file.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+    out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))
 
     if args.save_baseline:
         if not all_ok:
             log.warning("WARNING: saving a baseline while gates fail (only OK for the first baseline or with owner's agreement)")
         baselines[args.split] = {"run_id": run_id, "runs": args.runs, "metrics": metrics}
-        baseline_path.write_text(json.dumps(baselines, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        baseline_path.write_text(json.dumps(baselines, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         log.info("baseline saved to %s", baseline_path.relative_to(ROOT))
 
     log.info("ALL GATES OK" if all_ok else "SOME GATES FAILED")
