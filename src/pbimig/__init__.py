@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, translate-rules. The others exit with an error until they are built.
+Implemented: preflight, parse, translate-rules, synth-data. The others exit with an error until they are built.
 """
 
 import argparse
@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 
 log = logging.getLogger("pbimig")
-NOT_BUILT = ["inventory","check-fields", "check-policy", "synth-data",
-             "reconcile", "deploy", "metrics"]
+NOT_BUILT = ["inventory", "check-fields", "check-policy", "reconcile", "deploy", "metrics"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,6 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     p_rules = sub.add_parser("translate-rules", help="parsed/*.json -> SQL per visual with the DAX rule library")
     p_rules.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_rules.add_argument("--out", type=Path, default=Path("output"))
+    p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
+    p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
+    p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
+    p_synth.add_argument("--seed", type=int, default=42)
     for name in NOT_BUILT:
         sub.add_parser(name, help="not built yet")
     args = parser.parse_args(argv)
@@ -48,6 +51,19 @@ def main(argv: list[str] | None = None) -> int:
             log.error("translate-rules: missing %s in %s (run `pbimig parse` first)", missing, args.parsed)
             return 2
         translate_all(args.parsed, args.out)
+        return 0
+    if args.command == "synth-data":
+        from pbimig.synth_data import SynthError, synth_all
+        missing = [n for n in ("model.json", "report.json") if not (args.parsed / n).exists()]
+        if missing:
+            log.error("synth-data: missing %s in %s (run `pbimig parse` first)", missing, args.parsed)
+            return 2
+        try:
+            result = synth_all(args.parsed, args.out, args.seed)
+        except SynthError as exc:
+            log.error("synth-data failed: %s", exc)
+            return 2
+        log.info("synth-data: %s", {t: s["rows"] for t, s in result["tables"].items()})
         return 0
     log.error("pbimig %s: not implemented yet.", args.command)
     return 1

@@ -18,8 +18,11 @@ from pathlib import Path
 
 import yaml
 
-import sut
-from graders import dax_result_grader, guard_grader, report_map_grader, trace_grader
+# The app templates (helpers.render) are not a package; tests get them through pytest's pythonpath.
+sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
+
+import sut  # noqa: E402
+from graders import dax_result_grader, guard_grader, report_map_grader, trace_grader  # noqa: E402
 
 EVALS = Path(__file__).resolve().parent
 ROOT = EVALS.parent
@@ -75,9 +78,9 @@ def run_guard(split: str) -> list[dict]:
 
 
 def run_fixture_code(split: str) -> dict:
-    """Run the plain-code steps (parse, translate-rules) on each fixture's pbip/ folder.
+    """Run the plain-code steps (preflight, parse, translate-rules, synth-data) on each fixture's pbip/ folder.
 
-    Returns {"coverage": {fixture: pct}, "rule_share": {fixture: pct}, "preflight": {fixture: 100 or 0}}.
+    Returns {"coverage", "rule_share", "preflight", "synthetic_queries"}: each {fixture: pct}.
     preflight is 100 when the preflight result (pass/fail) matches expected.yaml's expected_preflight (default pass).
     """
     from pbimig.migration_folder import create_migration
@@ -85,7 +88,7 @@ def run_fixture_code(split: str) -> dict:
     from pbimig.preflight import run_preflight
     from pbimig.translate_rules import translate_all
 
-    out = {"coverage": {}, "rule_share": {}, "preflight": {}}
+    out = {"coverage": {}, "rule_share": {}, "preflight": {}, "synthetic_queries": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
         fixture = pbip.parent
@@ -107,7 +110,45 @@ def run_fixture_code(split: str) -> dict:
             share = translate_all(Path(tmp) / "parsed", Path(tmp) / "output")["summary"]["rule_share_pct"]
             if share is not None:
                 out["rule_share"][name] = share
+            ok = run_synthetic_queries(Path(tmp) / "parsed", Path(tmp) / "output" / "app", name)
+            if ok is not None:
+                out["synthetic_queries"][name] = ok
     return out
+
+
+def run_synthetic_queries(parsed: Path, app: Path, fixture: str) -> float | None:
+    """synth-data, then every generated query (nothing selected) on the synthetic CSVs with DuckDB.
+
+    A query counts as OK when it runs and returns at least one row: proof that keys join and filters match.
+    Returns the % OK, or None when there are no generated queries.
+    """
+    import duckdb
+
+    from helpers import render
+    manifest = json.loads((app / "sql" / "queries.json").read_text(encoding="utf-8"))
+    if not manifest:
+        return None
+    try:
+        from pbimig.synth_data import synth_all
+        synth_all(parsed, app / "synthetic")
+    except Exception as exc:  # not built yet, or it crashed: every query fails
+        log.info("SYNTH FAIL %s: %s", fixture, exc)
+        return 0.0
+    con = duckdb.connect(":memory:")
+    for csv in sorted((app / "synthetic").glob("*.csv")):
+        path = str(csv).replace("'", "''")  # DDL cannot take bound values
+        con.execute(f"CREATE VIEW \"{csv.stem}\" AS SELECT * FROM read_csv_auto('{path}')")
+    ok = 0
+    for name, spec in sorted(manifest.items()):
+        try:
+            sql, binds = render((app / "sql" / spec["file"]).read_text(encoding="utf-8"), spec["params"], {})
+            rows = con.execute(sql, binds).fetchall()
+            ok += bool(rows)
+            if not rows:
+                log.info("SYNTH EMPTY %s %s: no rows", fixture, name)
+        except duckdb.Error as exc:
+            log.info("SYNTH QUERY FAIL %s %s: %s", fixture, name, exc)
+    return 100.0 * ok / len(manifest)
 
 
 # ---------- L1: one AI step in isolation ----------
@@ -234,6 +275,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
         "l0_preflight_agreement": mean(fixture_code.get("preflight")),
+        "l0_synthetic_queries_ok": mean(fixture_code.get("synthetic_queries")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),

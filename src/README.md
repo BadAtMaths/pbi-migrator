@@ -19,4 +19,5 @@ Every module gets pytest tests in `tests/`.
 | `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built (policy gates to come) |
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
 | `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess | built (first rules) |
-| `inventory.py`, `check_fields.py`, `policy.py`, `synth_data.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |
+| `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |
+| `inventory.py`, `check_fields.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |
