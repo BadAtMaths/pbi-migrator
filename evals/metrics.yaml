@@ -42,6 +42,11 @@ l0_synthetic_queries_ok:
   description: share of the fixtures' generated queries that run on synth-data output and return at least one row.
   tolerance_pts: 0
 
+l0_real_mode_agreement:
+  level: L0
+  description: share of the fixtures' queries whose real-mode result (WITH prefix on Snowflake-named tables, emulated in DuckDB) equals the synthetic-mode result.
+  tolerance_pts: 0
+
 l1_dax_accuracy:
   level: L1
   description: DAX translations whose result rows match expected_rows

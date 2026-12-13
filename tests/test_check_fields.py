@@ -135,3 +135,53 @@ def test_cli(folder, tmp_path):
     set_metadata(folder, "\n".join(l for l in METADATA.splitlines() if ",PROFIT," not in l))
     assert main(["check-fields", "--folder", str(folder)]) == 1
     assert main(["check-fields", "--folder", str(tmp_path / "nothing")]) == 2
+
+
+# --- real_sources.sql: the WITH prefix real mode puts in front of every query --------------------------
+
+def test_real_sources_file(folder):
+    run_check_fields(folder)
+    lines = (folder / "output" / "app" / "real_sources.sql").read_text(encoding="utf-8").splitlines()
+    assert [l for l in lines if not l.startswith("--")] == [
+        'sales AS (SELECT "AMOUNT" AS amount, "PROFIT" AS profit, "STORE_ID" AS store_id FROM SALES_DB.MART.SALES),',
+        'store AS (SELECT "REGION" AS region, "STORE_ID" AS store_id FROM SALES_DB.MART.STORE)']
+
+
+def test_failed_check_removes_real_sources(folder):
+    run_check_fields(folder)
+    set_metadata(folder, "\n".join(l for l in METADATA.splitlines() if ",PROFIT," not in l))
+    run_check_fields(folder)
+    assert not (folder / "output" / "app" / "real_sources.sql").exists()  # a stale mapping is never used
+
+
+def test_real_sources_names_match_the_query_builder(folder):
+    # Names that need quotes (space, reserved word) are written exactly like the generated SQL writes them,
+    # so they resolve to the same objects under Snowflake's case rules.
+    from pbimig.dax_rules.to_sql import ident
+
+    def rename(model):
+        store = next(t for t in model["tables"] if t["name"] == "store")
+        store["name"] = "Store List"
+        next(c for c in store["columns"] if c["name"] == "region")["name"] = "Date"
+        for rel in model["relationships"]:
+            rel["to_table"] = "Store List"
+
+    edit_json(folder / "parsed" / "model.json", rename)
+    deps = folder / "parsed" / "dependencies.json"
+    deps.write_text(deps.read_text(encoding="utf-8").replace("column:store[region]", "column:Store List[Date]"),
+                    encoding="utf-8")
+    run_check_fields(folder)
+    text = (folder / "output" / "app" / "real_sources.sql").read_text(encoding="utf-8")
+    assert ident("Store List") == '"Store List"' and ident("Date") == '"Date"'
+    assert '"Store List" AS (SELECT "REGION" AS "Date", "STORE_ID" AS store_id FROM SALES_DB.MART.STORE)' in text
+
+
+def test_table_used_only_for_counting_rows(folder):
+    def count_only(d):
+        d["in_scope_columns"] = []
+        d["in_scope_measures"] = ["measure:sales[Order Count]"]
+        d["items"] = {"measure:sales[Order Count]": d["items"]["measure:sales[Order Count]"]}
+    edit_json(folder / "parsed" / "dependencies.json", count_only)
+    assert run_check_fields(folder)["passed"]
+    text = (folder / "output" / "app" / "real_sources.sql").read_text(encoding="utf-8")
+    assert "sales AS (SELECT 1 AS _pbimig_row FROM SALES_DB.MART.SALES)" in text

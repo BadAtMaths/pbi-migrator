@@ -35,3 +35,29 @@ def render(sql: str, params: list[dict], selections: dict) -> tuple[str, list]:
         return f"{spec['sql']} IN ({', '.join('?' for _ in values)})"
 
     return MARKER.sub(condition, sql), binds
+
+
+COMMENT_LINE = re.compile(r"^\s*--")
+LEADING_WITH = re.compile(r"^WITH\s+", re.IGNORECASE)
+
+
+def without_comments(sql: str) -> str:
+    return "\n".join(line for line in sql.splitlines() if not COMMENT_LINE.match(line)).strip()
+
+
+def add_sources(sql: str, sources: str) -> str:
+    """Real mode: put the table definitions of real_sources.sql in a WITH clause in front of a query.
+
+    `sales` in the query then reads `SALES_DB.MART.SALES` with Power BI's column names. Nothing is created in
+    Snowflake: it stays one read-only query. A query that already starts with WITH gets the sources merged in.
+    """
+    ctes = without_comments(sources)
+    if not ctes:
+        raise ValueError("real_sources.sql has no table definitions (run check-fields)")
+    body = without_comments(sql)
+    if re.match(r"^WITH\s+RECURSIVE\b", body, re.IGNORECASE):
+        raise ValueError("WITH RECURSIVE queries are not supported in real mode")
+    match = LEADING_WITH.match(body)
+    if match:
+        return f"WITH {ctes},\n{body[match.end():]}"
+    return f"WITH {ctes}\n{body}"

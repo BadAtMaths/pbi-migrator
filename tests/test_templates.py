@@ -71,3 +71,30 @@ def test_data_layer_runs_generated_queries_on_synthetic_data(app):
     assert con.execute(sql, binds).fetchall() == [("West", 150.0)]
     sql, binds = app.prepare("overview_card01")
     assert [float(v) for v in con.execute(sql, binds).fetchone()] == [230.0]
+
+
+SOURCES = "-- header\nsales AS (SELECT \"AMOUNT\" AS amount FROM DB.S.SALES)\n"
+
+
+def test_add_sources_prefixes_a_with_clause():
+    from helpers import add_sources
+    query = "-- visual:card01\n-- parameters: none\nSELECT SUM(sales.amount) FROM sales"
+    assert add_sources(query, SOURCES) == \
+        'WITH sales AS (SELECT "AMOUNT" AS amount FROM DB.S.SALES)\nSELECT SUM(sales.amount) FROM sales'
+    merged = add_sources("with t AS (SELECT 1) SELECT * FROM t, sales", SOURCES)
+    assert merged.startswith('WITH sales AS (') and merged.endswith(",\nt AS (SELECT 1) SELECT * FROM t, sales")
+    with pytest.raises(ValueError, match="RECURSIVE"):
+        add_sources("WITH RECURSIVE r AS (SELECT 1) SELECT * FROM r", SOURCES)
+    with pytest.raises(ValueError, match="check-fields"):
+        add_sources("SELECT 1", "-- only comments\n")
+
+
+def test_data_layer_real_mode_uses_real_sources(app):
+    with pytest.raises(FileNotFoundError, match="check-fields"):  # never real mode without a checked mapping
+        app.prepare("overview_card01", mode="real")
+    (app.APP_DIR / "real_sources.sql").write_text(SOURCES, encoding="utf-8")
+    from helpers import without_comments
+    sql, _ = app.prepare("overview_card01", mode="real")
+    synthetic_sql, _ = app.prepare("overview_card01")
+    # Real mode = the same query with the sources in front; nothing else changes.
+    assert sql == 'WITH sales AS (SELECT "AMOUNT" AS amount FROM DB.S.SALES)\n' + without_comments(synthetic_sql)

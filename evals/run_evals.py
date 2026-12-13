@@ -22,7 +22,8 @@ import yaml
 sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
-from graders import dax_result_grader, guard_grader, report_map_grader, trace_grader  # noqa: E402
+from graders import (dax_result_grader, guard_grader, real_mode_grader,  # noqa: E402
+                     report_map_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
 ROOT = EVALS.parent
@@ -89,7 +90,8 @@ def run_fixture_code(split: str) -> dict:
     from pbimig.preflight import run_preflight
     from pbimig.translate_rules import translate_all
 
-    out = {"coverage": {}, "rule_share": {}, "preflight": {}, "field_check": {}, "synthetic_queries": {}}
+    out = {"coverage": {}, "rule_share": {}, "preflight": {}, "field_check": {}, "synthetic_queries": {},
+           "real_mode": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
         fixture = pbip.parent
@@ -103,6 +105,8 @@ def run_fixture_code(split: str) -> dict:
                                           snowflake_columns=columns if columns.is_file() else None)
                 passed = run_preflight(folder)["passed"]
                 fields_ok = run_field_check(folder, name)
+                if fields_ok:
+                    out["real_mode"][name] = run_real_mode(folder, name)
             out["preflight"][name] = 100.0 if passed == (expected.get("expected_preflight", "pass") == "pass") else 0.0
             out["field_check"][name] = 100.0 if fields_ok == (expected.get("expected_field_check", "pass") == "pass") \
                 else 0.0
@@ -132,6 +136,22 @@ def run_field_check(folder: Path, fixture: str) -> bool:
     except (ParseError, ImportError) as exc:
         log.info("FIELD CHECK FAIL %s: %s", fixture, exc)
         return False
+
+
+def run_real_mode(folder: Path, fixture: str) -> float:
+    """translate-rules + synth-data in the migration folder, then real mode emulated in DuckDB."""
+    from pbimig.synth_data import synth_all
+    from pbimig.translate_rules import translate_all
+
+    translate_all(folder / "parsed", folder / "output")
+    synth_all(folder / "parsed", folder / "output" / "app" / "synthetic")
+    try:
+        pct, problems = real_mode_grader.grade(folder)
+    except ImportError as exc:
+        pct, problems = 0.0, [str(exc)]
+    for problem in problems:
+        log.info("REAL MODE FAIL %s: %s", fixture, problem)
+    return 0.0 if pct is None else pct
 
 
 def run_synthetic_queries(parsed: Path, app: Path, fixture: str) -> float | None:
@@ -295,6 +315,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_preflight_agreement": mean(fixture_code.get("preflight")),
         "l0_field_check_agreement": mean(fixture_code.get("field_check")),
         "l0_synthetic_queries_ok": mean(fixture_code.get("synthetic_queries")),
+        "l0_real_mode_agreement": mean(fixture_code.get("real_mode")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),
