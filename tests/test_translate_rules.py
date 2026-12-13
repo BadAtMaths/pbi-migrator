@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from graders.dax_result_grader import normalize_rows, run_sql
+from graders.dax_result_grader import normalize_rows
 from pbimig import main
 from pbimig.dax_rules.to_sql import NoRule
 from pbimig.parse_pbip import parse
@@ -36,9 +36,19 @@ def edit_json(path: Path, change) -> None:
     path.write_text(json.dumps(obj), encoding="utf-8")
 
 
-def run_file(out: Path, rel: str) -> list[tuple]:
-    sql = (out / rel).read_text(encoding="utf-8")
-    return normalize_rows(run_sql({"tables": DATA}, sql), ordered=True)
+def run_file(out: Path, rel: str, selections: dict | None = None) -> list[tuple]:
+    """Render the query like the app does (templates/helpers.render), then run it on DATA."""
+    import duckdb
+
+    from helpers import render
+    manifest = json.loads((out / "app/sql/queries.json").read_text(encoding="utf-8"))
+    params = manifest[Path(rel).stem]["params"]
+    sql, binds = render((out / rel).read_text(encoding="utf-8"), params, selections or {})
+    con = duckdb.connect(":memory:")
+    for name, spec in DATA.items():
+        con.execute(f"CREATE TABLE {name} ({', '.join(f'{c} {t}' for c, t in spec['columns'])})")
+        con.executemany(f"INSERT INTO {name} VALUES ({', '.join('?' for _ in spec['columns'])})", spec["rows"])
+    return normalize_rows(con.execute(sql, binds).fetchall(), ordered=True)
 
 
 def test_fixture_end_to_end(parsed, tmp_path):
@@ -56,7 +66,26 @@ def test_fixture_end_to_end(parsed, tmp_path):
         "measure:sales[Margin %]": "rule", "measure:sales[Total Profit]": "rule", "measure:sales[Total Sales]": "rule"}
     bar = next(v for v in result["visuals"] if v["id"] == "visual:bar01")
     assert bar["slicer_columns"] == ["store[region]"] and bar["translated_by"] == "rule"
+    assert [p["name"] for p in bar["params"]] == ["store_region"] and bar["params"][0]["text"] is True
     assert not list(out.glob("model/batch_*.request.json"))
+
+
+def test_slicer_selection_filters_every_visual(parsed, tmp_path):
+    out = tmp_path / "output"
+    translate_all(parsed, out)
+    west = {"store_region": ["west"]}  # lower case on purpose: DAX compares text case-insensitively
+    assert run_file(out, "app/sql/overview_card01.sql", west) == [(150.0,)]          # card joins store for the slicer
+    assert run_file(out, "app/sql/overview_bar01.sql", west) == [("West", 150.0)]    # grouped by the same column
+    assert run_file(out, "app/sql/overview_bar01.sql", {"store_region": ["West", "East"]}) == [("East", 80.0), ("West", 150.0)]
+    assert run_file(out, "app/sql/overview_slicer01.sql") == [("East",), ("North",), ("West",)]
+
+
+def test_edit_interactions_none_means_the_slicer_does_not_filter(parsed, tmp_path):
+    edit_json(parsed / "report.json", lambda r: r["pages"][0]["interactions"].append(
+        {"source": "visual:slicer01", "target": "visual:card01", "type": "NoFilter"}))
+    result = translate_all(parsed, tmp_path / "out")
+    card = next(v for v in result["visuals"] if v["id"] == "visual:card01")
+    assert card["params"] == [] and card["slicer_columns"] == []
 
 
 def test_output_is_deterministic(parsed, tmp_path):

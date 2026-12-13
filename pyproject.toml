@@ -23,5 +23,5 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# "evals" is on the path so tests can import the graders (evals/graders/).
-pythonpath = ["src", "evals"]
+# "evals" is on the path so tests can import the graders (evals/graders/); "templates" for the app helpers.
+pythonpath = ["src", "evals", "templates"]

@@ -107,6 +107,11 @@ def build_report(definition_dir: Path) -> dict:
                       "binding_type": page.get("pageBinding", {}).get("type"),  # e.g. Drillthrough, Tooltip
                       "visibility": page.get("visibility"),
                       "filters": read_filters(page, unknown, pid),
+                      # Edit-interactions settings, e.g. a slicer set to "None" (NoFilter) for one visual.
+                      "interactions": sorted(
+                          ({"source": f"visual:{i.get('source')}", "target": f"visual:{i.get('target')}",
+                            "type": i.get("type")} for i in page.get("visualInteractions", [])),
+                          key=lambda i: (i["source"], i["target"])),
                       "visuals": sorted(v["id"] for v in page_visuals)})
     bookmarks = [{"id": f"bookmark:{b.get('name') or p.stem}", "display_name": b.get("displayName")}
                  for p in sorted(definition_dir.glob("bookmarks/*.bookmark.json")) for b in [read_json(p)]]

@@ -53,17 +53,40 @@ def slicer_options_query(table: str, column: str, columns: dict) -> str:
     return f"SELECT DISTINCT {col} AS {quoted(column)} FROM {ident(table)} ORDER BY {quoted(column)}"
 
 
-def build_query(request: dict) -> str:
+TEXT_TYPES = {"string", "varchar", "text"}
+
+
+def parameter_specs(parameters: list, request: dict) -> list[dict]:
+    """Slicer columns -> run-time parameters. Each becomes a {{name}} marker in the WHERE clause that
+    templates/helpers.py replaces with TRUE (nothing selected) or `col IN (?, ...)` with bound values."""
+    columns = {t: set(cols) for t, cols in request["columns"].items()}
+    types = request.get("column_types", {})
+    specs, names = [], set()
+    for table, column in sorted(tuple(p) for p in parameters):
+        if column not in columns.get(table, set()):
+            raise NoRule(f"unknown slicer column {table}[{column}]")
+        name = re.sub(r"[^a-z0-9]+", "_", f"{table}_{column}".lower()).strip("_") or "param"
+        while name in names:
+            name += "_"
+        names.add(name)
+        specs.append({"name": name, "table": table, "column": column, "sql": f"{ident(table)}.{ident(column)}",
+                      "text": str(types.get(table, {}).get(column, "")).lower() in TEXT_TYPES})
+    return specs
+
+
+def build_query(request: dict) -> tuple[str, list[dict]]:
+    """Return (SQL, parameter specs). The SQL contains one {{name}} marker per parameter."""
     visual = request["visual"]
     columns = {t: set(cols) for t, cols in request["columns"].items()}
     group = [tuple(g) for g in visual.get("group_by", [])]
     filters = visual.get("filters", [])
     # Slicer columns: filtered at run time, so CALCULATE on them would replace the user's selection.
-    parameters = {tuple(p) for p in visual.get("parameters", [])}
+    params = parameter_specs(visual.get("parameters", []), request)
     if not visual.get("values"):
         raise NoRule("visual has no measures")
     ctx = Ctx(measures=request["measures"], columns=columns,
-              protected=frozenset(group) | {(f["table"], f["column"]) for f in filters} | parameters)
+              protected=frozenset(group) | {(f["table"], f["column"]) for f in filters}
+              | {(p["table"], p["column"]) for p in params})
 
     measures_sql = []
     for name in visual["values"]:
@@ -77,7 +100,8 @@ def build_query(request: dict) -> str:
     for table, col in group:
         if col not in columns.get(table, set()):
             raise NoRule(f"unknown column {table}[{col}]")
-    dims = sorted(({t for t, _ in group} | {f["table"] for f in filters} | ctx.state["dims"]) - {fact})
+    dims = sorted(({t for t, _ in group} | {f["table"] for f in filters} | {p["table"] for p in params}
+                   | ctx.state["dims"]) - {fact})
     joins = [join_for(fact, dim, request.get("relationships", [])) for dim in dims]
 
     names = [c for _, c in group]
@@ -86,11 +110,12 @@ def build_query(request: dict) -> str:
     select = [f"{sql} AS {quoted(alias)}" for sql, alias in group_cols] + [f"{sql} AS {quoted(alias)}" for alias, sql in measures_sql]
     sql = f"SELECT {', '.join(select)} FROM {ident(fact)}"
     sql += "".join(f" {j}" for j in joins)
-    if filters:
-        sql += " WHERE " + " AND ".join(visual_filter(f, columns) for f in filters)
+    conditions = [visual_filter(f, columns) for f in filters] + ["{{" + p["name"] + "}}" for p in params]
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
     if not group:
-        return sql  # a card: one row, BLANK stays visible as "(Blank)"
+        return sql, params  # a card: one row, BLANK stays visible as "(Blank)"
     sql += " GROUP BY " + ", ".join(s for s, _ in group_cols)
     all_blank = " AND ".join(f"{quoted(alias)} IS NULL" for alias, _ in measures_sql)
     order = ", ".join(quoted(alias) for _, alias in group_cols)
-    return f"SELECT * FROM ({sql}) AS v WHERE NOT ({all_blank}) ORDER BY {order}"
+    return f"SELECT * FROM ({sql}) AS v WHERE NOT ({all_blank}) ORDER BY {order}", params
