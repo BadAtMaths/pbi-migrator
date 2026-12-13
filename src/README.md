@@ -26,4 +26,5 @@ Every module gets pytest tests in `tests/`.
 | `build_pages.py` | `pbimig build-pages`: Streamlit app from the PBIR layout (rows from y, columns from width), `visual_map.yaml` and the translated queries → `output/app/`, `output/pages.json`. Report text enters code only via `repr()` | built |
 | `deploy.py` | `pbimig deploy [--dry-run]`: re-checks the deploy gate, writes `output/app/snowflake.yml`, verifies account + deploy role, overwrite only if allowed, USAGE grants only, rollback on failure → `logs/deploy.json` (graded by `deploy_cases.jsonl`) | built |
 | `metrics.py` | `pbimig metrics`: per-run numbers from the run's own files (parse summary, report_map, reconciliation, trace, deploy log, usage) → `output/metrics.json`; missing source = null (graded by `metrics_cases.jsonl`) | built |
-| `inventory.py`, `state.py` | see CLAUDE.md | placeholders |
+| `state.py` | `pbimig state start\|done\|escalate`: run_id, resume point, phase passes only with its evidence file, policy-skipped phases, escalation held until `input/escalation_resolved.yaml` (graded by `state_cases.jsonl`) | built |
+| `inventory.py` | see CLAUDE.md | placeholder |

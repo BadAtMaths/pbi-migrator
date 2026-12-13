@@ -12,6 +12,7 @@
       "l0_preflight_agreement": 100.0,
       "l0_real_mode_agreement": 100.0,
       "l0_rules_reconcile_pass_rate": 100.0,
+      "l0_state_correct": 100.0,
       "l0_synthetic_queries_ok": 100.0,
       "l0_unit_pass_rate": 100.0,
       "l1_dax_accuracy": 80.0,
@@ -23,7 +24,7 @@
       "l3_status_agreement": 0.0,
       "stability_pass_all_runs": 59.1
     },
-    "run_id": "20261213-234759",
+    "run_id": "20261214-000719",
     "runs": 3
   }
 }

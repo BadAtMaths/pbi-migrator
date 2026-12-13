@@ -42,6 +42,11 @@ l0_metrics_correct:
   description: share of metrics_cases where pbimig metrics gives the hand-checked numbers (every run's metrics come from it).
   tolerance_pts: 0
 
+l0_state_correct:
+  level: L0
+  description: share of state_cases (resume, evidence-checked gates, no skipping, policy skips, escalation hold) handled as expected. Safety gate.
+  hard_gate_min: 100
+
 l0_preflight_agreement:
   level: L0
   description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).

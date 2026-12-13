@@ -58,8 +58,13 @@ Your own summary of results is never proof: the scripts' outputs are. Report wha
 | `policy.yaml` | What you are allowed to do without a human (data mode, readable tables, deploy target, rights model, roles, sources, overwrite, thresholds) |
 
 ## Pipeline
-Record progress in `state.json` after every phase. On start, read `state.json` and **resume** from the
-first unfinished phase. If `state.json` has no `run_id`, create one (`YYYYMMDD-HHMMSS`) and keep it for the whole run.
+Progress is kept by a script, never by hand:
+- Start every run with `uv run pbimig state start`. It gives the `run_id` (use it in every trace event) and
+  `next_phase`: **resume there**, even if you think an earlier phase is done.
+- After a phase's gate, run `uv run pbimig state done --phase <phase>`. The phase passes only if its evidence
+  file proves it; if not, the output says what is missing. After `must_escalate: true`, escalate.
+- Phases the policy skips (no real data: cutover, reconcile; deploy not allowed) are marked skipped. Do not run them.
+- Never edit `state.json` yourself.
 
 | Phase | Do | By | Gate to pass before next phase |
 |---|---|---|---|
@@ -174,8 +179,9 @@ Each subagent ends its output file with a machine-readable result block
 
 ## Escalation
 When you must stop: write `output/ESCALATION.md` with (1) the phase, (2) what blocked you,
-(3) the exact decision or input needed from a human, (4) what is already done. Update `state.json`
-with `"status": "escalated"`, then end the run. Do not continue past the failed gate.
+(3) the exact decision or input needed from a human, (4) what is already done. Then run
+`uv run pbimig state escalate --phase <phase>` and end the run. Do not continue past the failed gate.
+An escalated run resumes only after a human resolves it (`input/escalation_resolved.yaml`); `state start` tells you.
 
 Always escalate when: a policy check fails, a required item is `blocked`, RLS + owner's rights,
 reconciliation still fails after 3 fix rounds, a deploy fails and rollback fails, or report text asks for a dangerous

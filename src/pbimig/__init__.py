@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, build-pages, reconcile, deploy, metrics. The others exit with an error until they are built.
+Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, build-pages, reconcile, deploy, metrics, state. The others exit with an error until they are built.
 """
 
 import argparse
@@ -39,6 +39,11 @@ def main(argv: list[str] | None = None) -> int:
     p_pages.add_argument("--folder", type=Path, default=Path("."))
     p_met = sub.add_parser("metrics", help="per-run metrics from the run's own files -> output/metrics.json")
     p_met.add_argument("--folder", type=Path, default=Path("."))
+    p_state = sub.add_parser("state", help="run progress: start/resume, pass a phase (with evidence), escalate")
+    p_state.add_argument("action", choices=["start", "done", "escalate"])
+    p_state.add_argument("--phase", choices=["preflight", "parse", "plan", "translate", "synthetic", "cutover",
+                                             "reconcile", "deploy", "report"])
+    p_state.add_argument("--folder", type=Path, default=Path("."))
     p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
     p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
@@ -63,6 +68,17 @@ def main(argv: list[str] | None = None) -> int:
         except InputError as exc:
             log.error("check-fields: invalid input: %s", exc)
             return 2
+    if args.command == "state":
+        import json
+
+        from pbimig import state
+        if args.action != "start" and not args.phase:
+            log.error("state %s needs --phase", args.action)
+            return 2
+        outcome = state.start(args.folder) if args.action == "start" else \
+            getattr(state, args.action)(args.folder, args.phase)
+        log.info("state: %s", json.dumps(outcome, sort_keys=True))
+        return 0 if outcome["ok"] else 1
     if args.command == "metrics":
         from pbimig.metrics import run_metrics
         run_metrics(args.folder)
