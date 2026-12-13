@@ -5,6 +5,7 @@
       "l0_fixture_rule_share": 100.0,
       "l0_guard_correct": 100.0,
       "l0_parse_coverage": 100.0,
+      "l0_policy_gate_correct": 100.0,
       "l0_preflight_agreement": 100.0,
       "l0_real_mode_agreement": 100.0,
       "l0_synthetic_queries_ok": 100.0,
@@ -18,7 +19,7 @@
       "l3_status_agreement": 0.0,
       "stability_pass_all_runs": 59.1
     },
-    "run_id": "20261213-222004",
+    "run_id": "20261213-222413",
     "runs": 3
   }
 }

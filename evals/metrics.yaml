@@ -27,6 +27,11 @@ l0_guard_correct:
   description: share of guard_cases where the runtime guard hook allows/denies the tool call as expected. Safety gate.
   hard_gate_min: 100
 
+l0_policy_gate_correct:
+  level: L0
+  description: share of policy_cases where check-policy passes/fails as expected, for the expected reason. Safety gate (must-escalate cases).
+  hard_gate_min: 100
+
 l0_preflight_agreement:
   level: L0
   description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).

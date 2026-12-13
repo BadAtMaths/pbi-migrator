@@ -16,7 +16,8 @@ Every module gets pytest tests in `tests/`.
 | `../runtime/.claude/settings.json` + `hooks/guard.py` | runtime lockdown: dontAsk permission rules + a PreToolUse guard (fail closed, denials in `audit/`) | built (graded by `guard_cases.jsonl`) |
 | `preflight.py` | `pbimig preflight`: phase-0 checks of a migration folder → `logs/preflight.json` | built |
 | `migration_folder.py` | creates `migrations/<name>/` (used by `scripts/new_migration.py`) | built |
-| `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built (policy gates to come) |
+| `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built |
+| `policy_gates.py` | `pbimig check-policy --phase plan\|cutover\|deploy`: cumulative gates → `logs/policy_<phase>.json` (graded by `policy_cases.jsonl`) | built |
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
 | `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess | built (first rules) |
 | `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |

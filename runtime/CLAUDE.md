@@ -68,9 +68,9 @@ first unfinished phase. If `state.json` has no `run_id`, create one (`YYYYMMDD-H
 | 2 Plan | Delegate to **spec-drafter** → `parsed/migration_spec.yaml` + `parsed/file_plan.md`. Then `uv run pbimig check-fields` (→ `parsed/field_map.json`: model name → Snowflake name and status per column; `parsed/snowflake_columns.json`) and `uv run pbimig check-policy --phase plan` | AI + script | check-fields exit code 0 (`unverified` columns allowed only below real mode); no unhandled source; file plan has no unresolved gaps |
 | 3 Translate | `uv run pbimig translate-rules` (pattern library first) → `output/app/sql/*.sql`, `output/translations.json` (status + reason per visual and measure), `output/model/batch_NN.request.json` (what the rules could not translate). Delegate each batch file to **calc-translator** | script + AI | Every in-scope measure has a status; no `blocked` item marked required |
 | 4 Synthetic build | `uv run pbimig synth-data` → `output/app/synthetic/*.csv` (one per table, made up from definitions; never edit or replace them), then delegate pages to **page-builder** (one per PBIR page, in parallel, max 4). Mode: `prototype_synthetic` | script + AI | App runs locally on synthetic data; banner present |
-| 5 Cutover | `uv run pbimig check-policy --phase cutover`, then `uv run pbimig check-fields` again (real metadata → `output/app/real_sources.sql`), then set `MODE = "real"` in `output/app/data_layer.py`. **That line is the only change**: queries and pages stay as they are. Mode: `real` | script + AI | Policy allows `real` mode for these exact tables; check-fields passed with metadata from Snowflake |
-| 6 Reconcile | `uv run pbimig reconcile` (and per RLS role if RLS exists). On failures, delegate to **parity-reviewer**, apply its fixes, re-run. Max 3 fix rounds | script + AI | Pass rate = 100% on critical KPIs and ≥ policy threshold overall |
-| 7 Deploy | `uv run pbimig deploy` — verifies account + role, refuses to overwrite unless policy allows, rolls back on failure | script | Deploy succeeded |
+| 5 Cutover | `uv run pbimig check-fields` again (real metadata → `output/app/real_sources.sql`), then `uv run pbimig check-policy --phase cutover`, then set `MODE = "real"` in `output/app/data_layer.py`. **That line is the only change**: queries and pages stay as they are. Mode: `real` | script + AI | Policy allows `real` mode for these exact tables; check-fields passed with metadata from Snowflake |
+| 6 Reconcile | `uv run pbimig reconcile` → `output/reconciliation.json` (and per RLS role if RLS exists). On failures, delegate to **parity-reviewer**, apply its fixes, re-run. Max 3 fix rounds | script + AI | Pass rate = 100% on critical KPIs and ≥ policy threshold overall |
+| 7 Deploy | `uv run pbimig check-policy --phase deploy`, then `uv run pbimig deploy` — verifies account + role, refuses to overwrite unless policy allows, rolls back on failure | script | check-policy passed; deploy succeeded |
 | 8 Report | `uv run pbimig metrics`, then delegate to **report-writer** → `output/MIGRATION_REPORT.md` | script + AI | Report written |
 
 If a gate fails: fix what you can within this folder and the rules, then retry the gate.
@@ -190,7 +190,7 @@ output/
   model/          views.sql, semantic_view.yaml, batch files
   security/       row access policy proposals (not applied)
   report_map.json
-  reconciliation_report.md
+  reconciliation.json  reconciliation_report.md
   metrics.json
   MIGRATION_REPORT.md
   ESCALATION.md   (only when escalated)
