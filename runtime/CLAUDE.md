@@ -23,6 +23,8 @@ you **stop and escalate** (see "Escalation"). You never guess to keep going.
 8. **Security lives in Snowflake.** Never implement row-level security in Streamlit code.
 9. **Use the scripts.** Steps marked *script* are run with the command shown; never redo their work by hand.
    If a script fails, read its error, fix only what is in your folder, retry at most 2 times, then escalate.
+10. **Denied means stop.** Your permissions and a guard check every tool call (`audit/` records refusals).
+   If a call is denied, never try another way to do the same thing. Log a `warning`; if you cannot continue, escalate.
 
 ## Trace everything (required on every run)
 Append one JSON object per line to `logs/trace.jsonl` for each event below. The trace is how this run is

@@ -1,1 +1,59 @@
-{}
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
+    "allow": [
+      "Bash(uv run pbimig *)",
+      "PowerShell(uv run pbimig *)",
+      "Edit(/parsed/**)",
+      "Edit(/output/**)",
+      "Edit(/logs/**)",
+      "Edit(/state.json)",
+      "Agent(spec-drafter)",
+      "Agent(calc-translator)",
+      "Agent(page-builder)",
+      "Agent(parity-reviewer)",
+      "Agent(report-writer)"
+    ],
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "Bash(snow *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(git push *)",
+      "Read(**/.pbi/**)",
+      "Read(**/*.abf)",
+      "Read(**/*.pbix)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.p8)",
+      "Read(**/*.pem)",
+      "Read(**/connections.toml)",
+      "Read(~/.snowflake/**)",
+      "Read(~/.ssh/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/.claude/**)",
+      "Edit(/policy.yaml)",
+      "Edit(/input/**)",
+      "Edit(/templates/**)",
+      "Edit(/audit/**)",
+      "Edit(/pyproject.toml)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

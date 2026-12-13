@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 import sut
-from graders import dax_result_grader, report_map_grader, trace_grader
+from graders import dax_result_grader, guard_grader, report_map_grader, trace_grader
 
 EVALS = Path(__file__).resolve().parent
 ROOT = EVALS.parent
@@ -59,6 +59,19 @@ def run_l0() -> dict:
     failed = [f"{c.get('classname')}::{c.get('name')}" for c in ran
               if c.find("failure") is not None or c.find("error") is not None]
     return {"total": len(ran), "passed": len(ran) - len(failed), "failed_tests": failed}
+
+
+def run_guard(split: str) -> list[dict]:
+    """The runtime guard hook on every guard case (plain code: one run is enough)."""
+    guard = guard_grader.load_guard()
+    root = Path(tempfile.gettempdir()).resolve() / "pbimig-guard-eval" / "migration"
+    results = []
+    for case in load_jsonl(DATASETS / "guard_cases.jsonl", split):
+        results.append({"id": case["id"], **guard_grader.grade(case, guard, root)})
+    for r in results:
+        if not r["passed"]:
+            log.info("FAIL guard       %-32s %s", r["id"], r["reason"])
+    return results
 
 
 def run_fixture_code(split: str) -> dict:
@@ -210,11 +223,13 @@ def mean(values: dict | None) -> float | None:
     return sum(values.values()) / len(values) if values else None
 
 
-def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None) -> dict:
+def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None,
+                    guard: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
     metrics = {
+        "l0_guard_correct": share([g["passed"] for g in guard]) if guard else None,
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
@@ -283,10 +298,11 @@ def main() -> int:
 
     l0 = run_l0() if "L0" in levels else None
     fixture_code = run_fixture_code(args.split) if "L0" in levels else None
+    guard = run_guard(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases, fixture_code)
+    metrics = compute_metrics(l0, cases, fixture_code, guard)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -306,7 +322,7 @@ def main() -> int:
     out_dir = EVALS / "results"
     out_dir.mkdir(exist_ok=True)
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
-              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "cases": cases}
+              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))

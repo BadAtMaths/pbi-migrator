@@ -60,7 +60,8 @@ def create_migration(name: str, pbip: Path, config: Path, policy: Path, root: Pa
 
     folder.mkdir(parents=True)
     shutil.copy(repo / "runtime" / "CLAUDE.md", folder / "CLAUDE.md")
-    shutil.copytree(repo / "runtime" / ".claude", folder / ".claude", ignore=shutil.ignore_patterns(".gitkeep"))
+    shutil.copytree(repo / "runtime" / ".claude", folder / ".claude",
+                    ignore=shutil.ignore_patterns(".gitkeep", "__pycache__"))
     shutil.copytree(repo / "templates", folder / "templates", ignore=shutil.ignore_patterns("README.md", "__pycache__"))
     shutil.copy(policy, folder / "policy.yaml")
     (folder / "input").mkdir()

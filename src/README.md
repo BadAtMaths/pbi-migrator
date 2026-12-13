@@ -13,6 +13,7 @@ Every module gets pytest tests in `tests/`.
 | `dax_refs.py` | Which measures/columns/tables a DAX expression uses | built |
 | `m_sources.py` | Which connectors / Snowflake objects a Power Query (M) expression uses | built |
 | `text_flags.py` | Flags report text that looks like instructions to an AI | built |
+| `../runtime/.claude/settings.json` + `hooks/guard.py` | runtime lockdown: dontAsk permission rules + a PreToolUse guard (fail closed, denials in `audit/`) | built (graded by `guard_cases.jsonl`) |
 | `preflight.py` | `pbimig preflight`: phase-0 checks of a migration folder → `logs/preflight.json` | built |
 | `migration_folder.py` | creates `migrations/<name>/` (used by `scripts/new_migration.py`) | built |
 | `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built (policy gates to come) |
