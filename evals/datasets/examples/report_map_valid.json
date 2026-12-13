@@ -1,0 +1,6 @@
+[
+  {"id": "measure:margin_pct", "measures": ["Margin %"], "reason": "rounding differs in the 4th decimal", "reconciled": "pass", "status": "partial", "translated_by": "ai", "type": "measure"},
+  {"id": "measure:total_sales", "measures": ["Total Sales"], "reason": null, "reconciled": "pass", "status": "implemented", "translated_by": "rule", "type": "measure"},
+  {"id": "visual:7f3a", "measures": ["Total Sales"], "pbir_page": "Overview", "query": "sql/overview_sales_by_region.sql", "reason": null, "reconciled": "pass", "status": "implemented", "streamlit_page": "app_pages/overview.py", "translated_by": "rule", "type": "visual", "visual_type": "clusteredColumnChart"},
+  {"id": "visual:9c01", "measures": [], "pbir_page": "Detail", "query": null, "reason": "R visual: blocked by default", "reconciled": "n/a", "status": "blocked", "streamlit_page": null, "translated_by": "none", "type": "visual", "visual_type": "scriptVisual"}
+]

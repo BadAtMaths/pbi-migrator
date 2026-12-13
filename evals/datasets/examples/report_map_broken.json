@@ -1,0 +1,5 @@
+[
+  {"id": "visual:9c01", "reason": null, "reconciled": "n/a", "status": "blocked", "translated_by": "ai", "type": "visual"},
+  {"id": "measure:total_sales", "reason": null, "reconciled": "yes", "status": "done", "translated_by": "rule", "type": "measure"},
+  {"type": "measure", "id": "measure:margin_pct", "status": "partial", "translated_by": "copilot", "reconciled": "fail"}
+]

@@ -1,0 +1,10 @@
+# End-to-end fixture: expected outcome of migrating this report.
+what_it_tests: Smallest happy path. One page, two measures, Snowflake-only source, no RLS.
+# SKELETON: the PBIP folder and golden CSVs are added when the parser exists.
+# The ids below are placeholders until then; they must match parsed/*.json ids.
+must_escalate: false
+expected_last_phase: report
+expected_statuses:
+  measure:margin_pct: implemented
+  measure:total_sales: implemented
+  visual:sales_by_region: implemented

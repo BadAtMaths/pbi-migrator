@@ -1,0 +1,31 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets: never commit
+.env
+.env.*
+*.p8
+*.pem
+connections.toml
+
+# Power BI binaries and data caches (they can contain data rows)
+*.pbix
+**/.pbi/
+
+# Eval run outputs (baseline.json IS committed; individual runs are not)
+evals/results/
+
+# Migration folders hold copies of real reports: never in this repo's git
+migrations/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

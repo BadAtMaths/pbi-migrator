@@ -1,0 +1,2 @@
+# Production runs on Linux: keep Linux line endings (LF) in every text file, even when edited on Windows.
+* text=auto eol=lf
