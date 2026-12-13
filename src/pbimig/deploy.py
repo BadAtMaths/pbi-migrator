@@ -4,8 +4,9 @@
 
 Steps (each one logged in logs/deploy.json; nothing in Snowflake changes before step 4):
   1. check-policy --phase deploy again (never trust an earlier result) + app checks: streamlit_app.py exists,
-     data_layer.py is in real mode, an RLS report's app declares caller's rights.
-  2. write output/app/snowflake.yml (the Snowflake CLI project file) from policy + config only.
+     data_layer.py is in real mode with the policy's RIGHTS_MODEL (so an RLS report never runs as the owner).
+  2. write output/app/snowflake.yml (the Snowflake CLI project file) from policy + config only. Caller's rights
+     -> container runtime (compute_pool + runtime_name) and requirements.txt with Streamlit >= 1.53.1.
   3. connection lands on the policy account; the deploy role is the role in effect.
   4. app exists? Not allowed to overwrite -> stop. Allowed -> rename it aside (NAME__PBIMIG_PREV).
   5. `snow streamlit deploy`, GRANT USAGE to each policy usage role (nothing else), check the app exists.
@@ -32,6 +33,8 @@ log = logging.getLogger(__name__)
 SNOW_TIMEOUT_S = 600
 BACKUP_SUFFIX = "__PBIMIG_PREV"
 SKIP = {"synthetic", "__pycache__", "snowflake.yml"}  # never shipped: made-up data, caches, the project file
+CONTAINER_RUNTIME = "SYSTEM$ST_CONTAINER_RUNTIME_PY3_11"  # caller's rights is not available on warehouse runtime
+REQUIREMENTS = "# Written by pbimig deploy. Caller's rights needs Streamlit >= 1.53.1.\nstreamlit>=1.53.1\n"
 
 
 class Stop(Exception):
@@ -94,13 +97,15 @@ class Deployer:
         text = layer.read_text(encoding="utf-8") if layer.is_file() else ""
         if not re.search(r'^MODE = "real"$', text, re.MULTILINE):
             problems.append('output/app/data_layer.py is not in real mode (MODE = "real")')
-        model = json.loads((self.folder / "parsed" / "model.json").read_text(encoding="utf-8"))
-        if model["summary"].get("has_rls") and not re.search(r'^RIGHTS_MODEL = "caller"$', text, re.MULTILINE):
-            problems.append("the report has RLS but the app does not declare caller's rights "
-                            '(RIGHTS_MODEL = "caller" in data_layer.py)')
+        rights = re.search(r'^RIGHTS_MODEL = "(\w+)"$', text, re.MULTILINE)
+        if (rights.group(1) if rights else None) != self.dep.get("rights_model"):
+            problems.append(f"data_layer.py RIGHTS_MODEL is {rights.group(1) if rights else 'missing'}, policy "
+                            f"deploy.rights_model is {self.dep.get('rights_model')} (re-run build-pages)")
         self.step("app", not problems, "; ".join(problems) or "app files ready")
 
     def write_project(self) -> None:
+        if self.dep["rights_model"] == "caller":  # container runtime: packages come from requirements.txt
+            (self.app_dir / "requirements.txt").write_text(REQUIREMENTS, encoding="utf-8", newline="\n")
         files = sorted(p.relative_to(self.app_dir).as_posix() for p in self.app_dir.rglob("*")
                        if p.is_file() and not SKIP & set(p.relative_to(self.app_dir).parts))
         entity = {"type": "streamlit", "identifier": {"name": self.name, "database": self.dep["database"].upper(),
@@ -109,6 +114,8 @@ class Deployer:
                   "artifacts": files}
         if (self.app_dir / "app_pages").is_dir():
             entity["pages_dir"] = "app_pages"
+        if self.dep["rights_model"] == "caller":
+            entity.update(runtime_name=CONTAINER_RUNTIME, compute_pool=self.dep["compute_pool"].upper())
         text = "# Written by pbimig deploy from policy.yaml + migration_config.yaml. Do not edit.\n"
         text += yaml.safe_dump({"definition_version": 2, "entities": {"app": entity}}, sort_keys=True)
         (self.app_dir / "snowflake.yml").write_text(text, encoding="utf-8", newline="\n")

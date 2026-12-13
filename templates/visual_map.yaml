@@ -1,0 +1,27 @@
+# Power BI visual type (PBIR visual_type) -> how a generated page shows it (CLAUDE.md practice 21).
+# kind: metric | bar | hbar | line | area | pie | table | slicer | skip
+# A type not listed here is shown as a table with status partial ("no chart mapping").
+# status: partial + reason when the Streamlit version differs from Power BI in a way a user could notice.
+card:                   {kind: metric}
+cardVisual:             {kind: metric}
+multiRowCard:           {kind: table, status: partial, reason: "multi-row card shown as a table"}
+kpi:                    {kind: metric, status: partial, reason: "KPI trend and goal are not shown"}
+gauge:                  {kind: metric, status: partial, reason: "gauge shown as a number"}
+clusteredColumnChart:   {kind: bar}
+columnChart:            {kind: bar}
+stackedColumnChart:     {kind: bar, status: partial, reason: "stacked columns shown side by side"}
+clusteredBarChart:      {kind: hbar}
+barChart:               {kind: hbar}
+stackedBarChart:        {kind: hbar, status: partial, reason: "stacked bars shown side by side"}
+lineChart:              {kind: line}
+areaChart:              {kind: area}
+pieChart:               {kind: pie}
+donutChart:             {kind: pie, status: partial, reason: "donut shown as a pie"}
+tableEx:                {kind: table}
+pivotTable:             {kind: table, status: partial, reason: "matrix shown as a flat table"}
+slicer:                 {kind: slicer}
+textbox:                {kind: skip, status: partial, reason: "decorative element not shown"}
+image:                  {kind: skip, status: partial, reason: "decorative element not shown"}
+shape:                  {kind: skip, status: partial, reason: "decorative element not shown"}
+basicShape:             {kind: skip, status: partial, reason: "decorative element not shown"}
+actionButton:           {kind: skip, status: partial, reason: "button not migrated (navigation is the sidebar)"}

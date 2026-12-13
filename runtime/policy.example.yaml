@@ -27,6 +27,7 @@ deploy:
   schema: STREAMLIT_DEV
   role: PBIMIG_DEPLOYER          # role that creates the app (CREATE STREAMLIT on the schema, nothing on data)
   query_warehouse: WH_APPS_XS    # warehouse the app runs its queries on
+  compute_pool: POOL_APPS_XS     # container runtime for the app; required with rights_model: caller
   rights_model: caller            # caller | owner. owner is refused when the report has RLS
   allow_overwrite: false          # replace an existing app with the same name (the old one is restored on failure)
   usage_roles: [ANALYST_DEV]      # roles that get USAGE on the app (nothing else is granted)

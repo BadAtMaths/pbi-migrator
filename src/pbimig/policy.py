@@ -11,8 +11,8 @@ RIGHTS_MODELS = {"caller", "owner"}
 TOP_KEYS = {"policy_version", "max_data_mode", "min_parse_coverage_pct", "min_reconcile_pass_rate_pct",
             "snowflake", "deploy", "external_sources_allowed"}
 SNOWFLAKE_KEYS = {"connection", "account", "role", "read_tables"}
-DEPLOY_KEYS = {"allowed", "database", "schema", "role", "query_warehouse", "rights_model", "allow_overwrite",
-               "usage_roles"}
+DEPLOY_KEYS = {"allowed", "database", "schema", "role", "query_warehouse", "compute_pool", "rights_model",
+               "allow_overwrite", "usage_roles"}
 
 
 def mode_allows(policy: dict, mode: str) -> bool:
@@ -78,6 +78,8 @@ def check_deploy(deploy, mode) -> list[str]:
         problems.append("policy.deploy: database and schema are required (plain Snowflake names)")
     if not is_sf_name(deploy.get("role"), 1) or not is_sf_name(deploy.get("query_warehouse"), 1):
         problems.append("policy.deploy: role (creates the app) and query_warehouse (runs it) are required")
+    if deploy.get("rights_model") == "caller" and not is_sf_name(deploy.get("compute_pool"), 1):
+        problems.append("policy.deploy: compute_pool is required for caller's rights (container runtime)")
     if deploy.get("rights_model") not in RIGHTS_MODELS:
         problems.append(f"policy.deploy: rights_model must be one of {sorted(RIGHTS_MODELS)}")
     roles = deploy.get("usage_roles")

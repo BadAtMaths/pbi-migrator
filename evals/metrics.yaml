@@ -62,6 +62,11 @@ l0_rules_reconcile_pass_rate:
   description: share of golden comparisons that pass when the rule-translated fixture queries are reconciled against hand-computed golden CSVs (Snowflake emulated in DuckDB).
   tolerance_pts: 0
 
+l0_app_runs:
+  level: L0
+  description: share of fixtures whose generated app (build-pages) runs in Streamlit AppTest on the fixture rows and shows the expected_app numbers, charts, tables, banner and slicer effect.
+  tolerance_pts: 0
+
 l1_dax_accuracy:
   level: L1
   description: DAX translations whose result rows match expected_rows

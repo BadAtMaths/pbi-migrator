@@ -22,7 +22,7 @@ import yaml
 sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
-from graders import (dax_result_grader, deploy_grader, guard_grader, policy_grader, real_mode_grader,  # noqa: E402
+from graders import (app_grader, dax_result_grader, deploy_grader, guard_grader, policy_grader, real_mode_grader,  # noqa: E402
                      reconcile_grader, report_map_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
@@ -139,7 +139,7 @@ def run_fixture_code(split: str) -> dict:
     from pbimig.translate_rules import translate_all
 
     out = {"coverage": {}, "rule_share": {}, "preflight": {}, "field_check": {}, "synthetic_queries": {},
-           "real_mode": {}, "reconcile": {}}
+           "real_mode": {}, "reconcile": {}, "app": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
         fixture = pbip.parent
@@ -158,6 +158,9 @@ def run_fixture_code(split: str) -> dict:
                     rec = run_reconcile_check(folder, fixture, name)
                     if rec is not None:
                         out["reconcile"][name] = rec
+                    app = run_app_check(folder, fixture, name, expected.get("expected_app") or {})
+                    if app is not None:
+                        out["app"][name] = app
             out["preflight"][name] = 100.0 if passed == (expected.get("expected_preflight", "pass") == "pass") else 0.0
             out["field_check"][name] = 100.0 if fields_ok == (expected.get("expected_field_check", "pass") == "pass") \
                 else 0.0
@@ -203,6 +206,14 @@ def run_real_mode(folder: Path, fixture: str) -> float:
     for problem in problems:
         log.info("REAL MODE FAIL %s: %s", fixture, problem)
     return 0.0 if pct is None else pct
+
+
+def run_app_check(folder: Path, fixture: Path, name: str, expected: dict) -> float | None:
+    """build-pages, then run the app with Streamlit AppTest on the fixture rows (expected.yaml expected_app)."""
+    pct, problems = app_grader.grade(folder, fixture, expected)
+    for problem in problems:
+        log.info("APP FAIL %s: %s", name, problem)
+    return pct
 
 
 def run_reconcile_check(folder: Path, fixture: Path, name: str) -> float | None:
@@ -382,6 +393,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_synthetic_queries_ok": mean(fixture_code.get("synthetic_queries")),
         "l0_real_mode_agreement": mean(fixture_code.get("real_mode")),
         "l0_rules_reconcile_pass_rate": mean(fixture_code.get("reconcile")),
+        "l0_app_runs": mean(fixture_code.get("app")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),

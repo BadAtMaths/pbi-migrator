@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, reconcile, deploy. The others exit with an error until they are built.
+Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, build-pages, reconcile, deploy. The others exit with an error until they are built.
 """
 
 import argparse
@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     p_dep = sub.add_parser("deploy", help="deploy the app to Snowflake (policy target only, rollback on failure)")
     p_dep.add_argument("--folder", type=Path, default=Path("."))
     p_dep.add_argument("--dry-run", action="store_true", help="write snowflake.yml and the checks, change nothing")
+    p_pages = sub.add_parser("build-pages", help="generate the Streamlit app from the layout + queries")
+    p_pages.add_argument("--folder", type=Path, default=Path("."))
     p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
     p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
@@ -58,6 +60,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if run_check_fields(args.folder)["passed"] else 1
         except InputError as exc:
             log.error("check-fields: invalid input: %s", exc)
+            return 2
+    if args.command == "build-pages":
+        from pbimig.build_pages import build_pages
+        from pbimig.yaml_rules import InputError
+        try:
+            build_pages(args.folder)
+            return 0
+        except InputError as exc:
+            log.error("build-pages: %s", exc)
             return 2
     if args.command == "deploy":
         from pbimig.deploy import run_deploy

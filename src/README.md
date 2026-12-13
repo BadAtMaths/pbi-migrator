@@ -23,5 +23,6 @@ Every module gets pytest tests in `tests/`.
 | `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |
 | `check_fields.py` | `pbimig check-fields`: needed tables/columns → Snowflake names, checked against INFORMATION_SCHEMA metadata → `parsed/field_map.json` | built |
 | `reconcile.py` | `pbimig reconcile`: each golden CSV vs the visual's query at the same slicer state (and RLS role) → `output/reconciliation.json` (counts only, no data values) | built |
+| `build_pages.py` | `pbimig build-pages`: Streamlit app from the PBIR layout (rows from y, columns from width), `visual_map.yaml` and the translated queries → `output/app/`, `output/pages.json`. Report text enters code only via `repr()` | built |
 | `deploy.py` | `pbimig deploy [--dry-run]`: re-checks the deploy gate, writes `output/app/snowflake.yml`, verifies account + deploy role, overwrite only if allowed, USAGE grants only, rollback on failure → `logs/deploy.json` (graded by `deploy_cases.jsonl`) | built |
 | `inventory.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |

@@ -112,6 +112,8 @@ def test_fixture_reconciles(folder):
     saved = json.loads((folder / "output" / "reconciliation.json").read_text(encoding="utf-8"))
     assert saved == result and "West" not in json.dumps(saved)  # selections and values stay out
     assert "passed" in (folder / "output" / "reconciliation_report.md").read_text(encoding="utf-8")
+    parity = json.loads((folder / "output" / "app" / "parity.json").read_text(encoding="utf-8"))
+    assert parity == {"pass_rate_pct": 100.0, "verified": True}  # the app banner reads this
 
 
 def test_wrong_critical_number_fails(folder):
@@ -120,6 +122,7 @@ def test_wrong_critical_number_fails(folder):
     result = run_reconcile(folder, runner=emulated_snowflake(DATA))
     bad = [c for c in result["comparisons"] if c["status"] != "pass"]
     assert not result["passed"] and [c["file"] for c in bad] == ["overview_bar01_west.csv"] and bad[0]["critical"]
+    assert json.loads((folder / "output" / "app" / "parity.json").read_text("utf-8"))["verified"] is False
 
 
 def test_threshold_applies_to_non_critical_failures(folder):

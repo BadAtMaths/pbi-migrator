@@ -77,6 +77,10 @@ def test_project_file(ready):
     assert app["identifier"] == {"database": "APPS_DB", "name": "TINY_SALES_APP", "schema": "DEV"}
     assert app["query_warehouse"] == "WH_APPS" and app["main_file"] == "streamlit_app.py"
     assert "sql/queries.json" in app["artifacts"] and "real_sources.sql" in app["artifacts"]
+    # caller's rights (fixture policy) -> container runtime + Streamlit version that supports it
+    assert app["runtime_name"] == "SYSTEM$ST_CONTAINER_RUNTIME_PY3_11" and app["compute_pool"] == "POOL_APPS"
+    assert "requirements.txt" in app["artifacts"]
+    assert "streamlit>=1.53.1" in (ready / "output" / "app" / "requirements.txt").read_text(encoding="utf-8")
     assert not [a for a in app["artifacts"] if a.startswith("synthetic/") or a == "snowflake.yml"]
 
 

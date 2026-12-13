@@ -16,3 +16,11 @@ expected_statuses:
   visual:card01: implemented
   visual:slicer01: implemented
   visual:table01: implemented
+# build-pages + Streamlit AppTest, with snowflake_data/ loaded as the app's data (numbers = golden/):
+expected_app:
+  pages: [overview]
+  metrics: {Total Sales: "300"}
+  charts: 1
+  tables: 1
+  banner: true                 # never verified in this test: the parity banner must show
+  slicer: {label: region, select: [West], metrics: {Total Sales: "150"}}

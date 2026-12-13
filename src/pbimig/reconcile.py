@@ -6,7 +6,8 @@ For each golden entry in migration_config.yaml (file, visual, selections, option
 query on real Snowflake data, at the slicer state the export was taken in, and compares the rows:
   - golden headers map to query columns by name ("Total Sales" -> total_sales, "region" -> region);
   - rows are matched on the non-measure columns (order ignored); measures compare as numbers with REL_TOL.
-Writes output/reconciliation.json + output/reconciliation_report.md, and sets `reconciled` in report_map.json.
+Writes output/reconciliation.json + output/reconciliation_report.md + output/app/parity.json (the app's banner)
+and sets `reconciled` in report_map.json.
 Passed = every critical comparison passes AND the overall pass rate >= policy min_reconcile_pass_rate_pct.
 
 The outputs never contain data values (they are read by the AI): only counts, column names and relative differences.
@@ -247,6 +248,8 @@ def run_reconcile(folder: Path, runner=None) -> dict:
               "threshold_pct": threshold, "problems": problems, "comparisons": comparisons}
     write(folder / "output" / "reconciliation.json", json.dumps(result, indent=2, sort_keys=True) + "\n")
     write(folder / "output" / "reconciliation_report.md", report_text(result))
+    # The app's parity banner reads this: it disappears only when reconcile passed (practice 29).
+    write(app / "parity.json", json.dumps({"pass_rate_pct": rate, "verified": passed}, sort_keys=True) + "\n")
     update_report_map(folder / "output" / "report_map.json", comparisons)
     (log.info if passed else log.error)("reconcile: %s (pass rate %s%%, critical %s%%)",
                                         "passed" if passed else "FAILED", rate, critical)

@@ -19,6 +19,7 @@ build-backend = "uv_build"
 dev = [
     "duckdb>=2.0.1",
     "pytest>=9.2.0",
+    "streamlit>=1.53.1",
 ]
 
 [tool.pytest.ini_options]
