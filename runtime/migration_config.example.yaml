@@ -1,1 +1,19 @@
-# Example migration_config.yaml (filled in when the parser and preflight are built).
+# input/migration_config.yaml: WHAT to migrate. policy.yaml decides what is allowed.
+# Written by a human before the run; the agent never edits it. Ids come from parsed/*.json.
+config_version: 1
+report_name: Sales Overview
+app_name: SALES_OVERVIEW_APP      # Streamlit app name in Snowflake
+
+scope:
+  pages: all                      # or a list of page names, e.g. [overview, details]
+
+critical_kpis:                    # must reconcile at 100%
+  - measure:sales[Total Sales]
+
+source_mapping: {}                # non-Snowflake model table -> Snowflake table, e.g.
+                                  #   table:targets: FIN_DB.PLAN.TARGETS
+
+golden:                           # CSV exports from Power BI, stored in input/golden/
+  - file: overview_sales_by_region.csv
+    visual: visual:bar01
+    selections: {}                # slicer state when exported, e.g. {store_region: [West]}

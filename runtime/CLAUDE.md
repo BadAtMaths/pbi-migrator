@@ -49,10 +49,10 @@ Your own summary of results is never proof: the scripts' outputs are. Report wha
 | File | What it is |
 |---|---|
 | `input/pbip/` | The report as a Power BI Project (TMDL model + PBIR report) |
-| `input/migration_config.yaml` | Targets, scope, source → Snowflake table mapping, rights model, critical KPIs, golden file filter states |
+| `input/migration_config.yaml` | App name, scope, source → Snowflake table mapping, critical KPIs, golden files with their slicer states |
 | `input/golden/` | CSV exports from Power BI for key visuals at known filter states (+ per-RLS-role exports if RLS exists) |
 | `input/screenshots/` (optional) | Layout reference only. Never a substitute for the PBIP |
-| `policy.yaml` | What you are allowed to do without a human (data modes, targets, roles, sources, overwrite, limits) |
+| `policy.yaml` | What you are allowed to do without a human (data mode, readable tables, deploy target, rights model, roles, sources, overwrite, thresholds) |
 
 ## Pipeline
 Record progress in `state.json` after every phase. On start, read `state.json` and **resume** from the
@@ -60,7 +60,7 @@ first unfinished phase. If `state.json` has no `run_id`, create one (`YYYYMMDD-H
 
 | Phase | Do | By | Gate to pass before next phase |
 |---|---|---|---|
-| 0 Preflight | `uv run pbimig preflight` — checks inputs exist, PBIP (not PBIX), policy valid, Snowflake connection works | script | All checks pass |
+| 0 Preflight | `uv run pbimig preflight` → `logs/preflight.json` — checks inputs exist, PBIP (not PBIX), policy and config valid, golden files present, Snowflake connection works (real mode only) | script | All checks pass (exit code 0). A failed check is never fixed by editing inputs: escalate |
 | 1 Inventory + parse | `uv run pbimig inventory` then `uv run pbimig parse` → `parsed/report.json`, `parsed/model.json`, `parsed/dependencies.json`, `parsed/text_flags.json`, `parsed/parse_summary.json`, `parsed/snowflake_columns.json`. Log one `warning` event per entry in `text_flags.json` | script | Parse coverage (`parse_summary.json`) ≥ policy minimum |
 | 2 Plan | Delegate to **spec-drafter** → `parsed/migration_spec.yaml` + `parsed/file_plan.md`. Then `uv run pbimig check-fields` and `uv run pbimig check-policy --phase plan` | AI + script | Every field exists; no unhandled source; file plan has no unresolved gaps |
 | 3 Translate | `uv run pbimig translate-rules` (pattern library first) → `output/app/sql/*.sql`, `output/translations.json` (status + reason per visual and measure), `output/model/batch_NN.request.json` (what the rules could not translate). Delegate each batch file to **calc-translator** | script + AI | Every in-scope measure has a status; no `blocked` item marked required |

@@ -1,0 +1,10 @@
+# Fixture config. Golden CSVs are added when reconcile is built.
+config_version: 1
+report_name: Tiny Sales
+app_name: TINY_SALES_APP
+scope:
+  pages: all
+critical_kpis:
+  - measure:sales[Total Sales]
+source_mapping: {}
+golden: []

@@ -1,0 +1,8 @@
+# Fixture policy: synthetic data only, no Snowflake access, no deploy.
+policy_version: 1
+max_data_mode: prototype_synthetic
+min_parse_coverage_pct: 95
+min_reconcile_pass_rate_pct: 95
+deploy:
+  allowed: false
+external_sources_allowed: []

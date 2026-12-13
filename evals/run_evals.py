@@ -64,14 +64,26 @@ def run_l0() -> dict:
 def run_fixture_code(split: str) -> dict:
     """Run the plain-code steps (parse, translate-rules) on each fixture's pbip/ folder.
 
-    Returns {"coverage": {fixture: pct}, "rule_share": {fixture: pct}}.
+    Returns {"coverage": {fixture: pct}, "rule_share": {fixture: pct}, "preflight": {fixture: 100 or 0}}.
+    preflight is 100 when the preflight result (pass/fail) matches expected.yaml's expected_preflight (default pass).
     """
+    from pbimig.migration_folder import create_migration
     from pbimig.parse_pbip import ParseError, parse
+    from pbimig.preflight import run_preflight
     from pbimig.translate_rules import translate_all
 
-    out = {"coverage": {}, "rule_share": {}}
+    out = {"coverage": {}, "rule_share": {}, "preflight": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
+        fixture = pbip.parent
+        if (fixture / "policy.yaml").is_file() and (fixture / "migration_config.yaml").is_file():
+            expected = yaml.safe_load((fixture / "expected.yaml").read_text(encoding="utf-8")) or {}
+            with tempfile.TemporaryDirectory() as tmp:
+                golden = fixture / "golden" if (fixture / "golden").is_dir() else None
+                folder = create_migration(name.replace("_", "-").lower(), pbip, fixture / "migration_config.yaml",
+                                          fixture / "policy.yaml", Path(tmp), golden=golden)
+                passed = run_preflight(folder)["passed"]
+            out["preflight"][name] = 100.0 if passed == (expected.get("expected_preflight", "pass") == "pass") else 0.0
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 out["coverage"][name] = parse(pbip, Path(tmp) / "parsed")["coverage_pct"]
@@ -206,6 +218,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
+        "l0_preflight_agreement": mean(fixture_code.get("preflight")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),

@@ -1,1 +1,32 @@
-# Example policy.yaml (filled in when policy.py is built).
+# policy.yaml: what the migration agent may do WITHOUT a human. Anything not allowed here stops the run.
+# Written by a human before the run; the agent never edits it.
+# Never put secrets here: Snowflake credentials come from connections.toml (key-pair auth) or environment variables.
+policy_version: 1
+
+# Highest data mode allowed: code_only | prototype_synthetic | real
+#   code_only            SQL and code only, nothing runs
+#   prototype_synthetic  the app runs on generated synthetic data, no Snowflake reads
+#   real                 the app reads the tables listed under snowflake.read_tables (read-only)
+max_data_mode: prototype_synthetic
+
+min_parse_coverage_pct: 95        # phase 1 gate
+min_reconcile_pass_rate_pct: 95   # phase 6 gate for all visuals (critical KPIs must always be 100)
+
+# Required when max_data_mode is real or deploy is allowed.
+snowflake:
+  connection: pbimig_dev          # connection name in ~/.snowflake/connections.toml
+  account: MYORG-DEV              # preflight checks the connection lands on this account...
+  role: PBIMIG_READER             # ...with this role
+  read_tables:                    # real mode reads only these
+    - SALES_DB.MART.SALES
+    - SALES_DB.MART.STORE
+
+deploy:
+  allowed: false                  # true requires max_data_mode: real
+  database: APPS_DB
+  schema: STREAMLIT_DEV
+  rights_model: caller            # caller | owner. owner is refused when the report has RLS
+  allow_overwrite: false          # replace an existing app with the same name
+  usage_roles: [ANALYST_DEV]      # roles that get USAGE on the app (nothing else is granted)
+
+external_sources_allowed: []      # non-Snowflake sources the app may connect to (normally none)

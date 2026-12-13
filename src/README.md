@@ -13,6 +13,9 @@ Every module gets pytest tests in `tests/`.
 | `dax_refs.py` | Which measures/columns/tables a DAX expression uses | built |
 | `m_sources.py` | Which connectors / Snowflake objects a Power Query (M) expression uses | built |
 | `text_flags.py` | Flags report text that looks like instructions to an AI | built |
+| `preflight.py` | `pbimig preflight`: phase-0 checks of a migration folder → `logs/preflight.json` | built |
+| `migration_folder.py` | creates `migrations/<name>/` (used by `scripts/new_migration.py`) | built |
+| `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built (policy gates to come) |
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
 | `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess | built (first rules) |
 | `inventory.py`, `check_fields.py`, `policy.py`, `synth_data.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |

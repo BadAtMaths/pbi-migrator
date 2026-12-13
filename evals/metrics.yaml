@@ -22,6 +22,11 @@ l0_fixture_rule_share:
   level: L0
   description: share of the fixtures' data visuals translated by the rule library (translate-rules). Tracked; goal is up.
 
+l0_preflight_agreement:
+  level: L0
+  description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).
+  tolerance_pts: 0
+
 l1_dax_accuracy:
   level: L1
   description: DAX translations whose result rows match expected_rows
