@@ -18,6 +18,10 @@ l0_parse_coverage:
   description: average parse coverage of the set's fixtures (declarations and report elements understood)
   tolerance_pts: 0
 
+l0_fixture_rule_share:
+  level: L0
+  description: share of the fixtures' data visuals translated by the rule library (translate-rules). Tracked; goal is up.
+
 l1_dax_accuracy:
   level: L1
   description: DAX translations whose result rows match expected_rows

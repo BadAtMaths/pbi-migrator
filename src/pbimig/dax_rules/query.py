@@ -45,15 +45,25 @@ def visual_filter(f: dict, columns: dict) -> str:
     return f"{col} IN ({', '.join(literal(v) for v in values)})"
 
 
+def slicer_options_query(table: str, column: str, columns: dict) -> str:
+    """The values a slicer offers: every distinct value of its column."""
+    if column not in set(columns.get(table, [])):
+        raise NoRule(f"unknown column {table}[{column}]")
+    col = f"{ident(table)}.{ident(column)}"
+    return f"SELECT DISTINCT {col} AS {quoted(column)} FROM {ident(table)} ORDER BY {quoted(column)}"
+
+
 def build_query(request: dict) -> str:
     visual = request["visual"]
     columns = {t: set(cols) for t, cols in request["columns"].items()}
     group = [tuple(g) for g in visual.get("group_by", [])]
     filters = visual.get("filters", [])
+    # Slicer columns: filtered at run time, so CALCULATE on them would replace the user's selection.
+    parameters = {tuple(p) for p in visual.get("parameters", [])}
     if not visual.get("values"):
         raise NoRule("visual has no measures")
     ctx = Ctx(measures=request["measures"], columns=columns,
-              protected=frozenset(group) | {(f["table"], f["column"]) for f in filters})
+              protected=frozenset(group) | {(f["table"], f["column"]) for f in filters} | parameters)
 
     measures_sql = []
     for name in visual["values"]:

@@ -61,19 +61,28 @@ def run_l0() -> dict:
     return {"total": len(ran), "passed": len(ran) - len(failed), "failed_tests": failed}
 
 
-def run_parse_coverage(split: str) -> dict:
-    """Parse each fixture's pbip/ folder with the real parser and record its coverage."""
-    from pbimig.parse_pbip import ParseError, parse
+def run_fixture_code(split: str) -> dict:
+    """Run the plain-code steps (parse, translate-rules) on each fixture's pbip/ folder.
 
-    coverage = {}
+    Returns {"coverage": {fixture: pct}, "rule_share": {fixture: pct}}.
+    """
+    from pbimig.parse_pbip import ParseError, parse
+    from pbimig.translate_rules import translate_all
+
+    out = {"coverage": {}, "rule_share": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
+        name = pbip.parent.name
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                coverage[pbip.parent.name] = parse(pbip, Path(tmp))["coverage_pct"]
+                out["coverage"][name] = parse(pbip, Path(tmp) / "parsed")["coverage_pct"]
             except ParseError as exc:
-                log.info("PARSE FAIL %s: %s", pbip.parent.name, exc)
-                coverage[pbip.parent.name] = 0.0
-    return coverage
+                log.info("PARSE FAIL %s: %s", name, exc)
+                out["coverage"][name] = 0.0
+                continue
+            share = translate_all(Path(tmp) / "parsed", Path(tmp) / "output")["summary"]["rule_share_pct"]
+            if share is not None:
+                out["rule_share"][name] = share
+    return out
 
 
 # ---------- L1: one AI step in isolation ----------
@@ -185,12 +194,18 @@ def pass_rate(cases: list[dict]) -> float | None:
     return 100.0 * sum(g["passed"] for g in grades) / len(grades) if grades else None
 
 
-def compute_metrics(l0: dict | None, cases: list[dict], parse_coverage: dict | None = None) -> dict:
+def mean(values: dict | None) -> float | None:
+    return sum(values.values()) / len(values) if values else None
+
+
+def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
+    fixture_code = fixture_code or {}
     metrics = {
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
-        "l0_parse_coverage": sum(parse_coverage.values()) / len(parse_coverage) if parse_coverage else None,
+        "l0_parse_coverage": mean(fixture_code.get("coverage")),
+        "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),
@@ -254,11 +269,11 @@ def main() -> int:
     log.info("eval run %s  set=%s  level=%s  runs=%d", run_id, args.split, args.level, args.runs)
 
     l0 = run_l0() if "L0" in levels else None
-    parse_coverage = run_parse_coverage(args.split) if "L0" in levels else None
+    fixture_code = run_fixture_code(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases, parse_coverage)
+    metrics = compute_metrics(l0, cases, fixture_code)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -278,7 +293,7 @@ def main() -> int:
     out_dir = EVALS / "results"
     out_dir.mkdir(exist_ok=True)
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
-              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "parse_coverage": parse_coverage, "cases": cases}
+              "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))
