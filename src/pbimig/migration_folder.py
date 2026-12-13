@@ -7,6 +7,7 @@ What goes in:
     input/migration_config.yaml  the human-written config
     input/pbip/                  the report definitions, WITHOUT .pbi/ caches (they can hold data rows)
     input/golden/, input/screenshots/   optional
+    input/snowflake_columns.csv  optional: INFORMATION_SCHEMA.COLUMNS export, for check-fields without Snowflake access
     parsed/ output/ logs/        empty, the agent writes here
     state.json                   {"status": "not_started"}
     pyproject.toml               makes `uv run pbimig ...` work in the folder, pinned to this repo's code
@@ -46,12 +47,13 @@ def check_sources(pbip: Path, golden: Path | None, screenshots: Path | None) -> 
 
 
 def create_migration(name: str, pbip: Path, config: Path, policy: Path, root: Path,
-                     golden: Path | None = None, screenshots: Path | None = None, repo: Path = REPO) -> Path:
+                     golden: Path | None = None, screenshots: Path | None = None,
+                     snowflake_columns: Path | None = None, repo: Path = REPO) -> Path:
     """Create root/<name>/ and return its path. Refuses to touch an existing folder."""
     if not NAME.match(name):
         raise MigrationError(f"name '{name}' must be lower case letters, digits, '-' or '_' (max 64)")
-    for path, label in ((config, "config"), (policy, "policy")):
-        if not path.is_file():
+    for path, label in ((config, "config"), (policy, "policy"), (snowflake_columns, "snowflake columns")):
+        if path is not None and not path.is_file():
             raise MigrationError(f"{label} file not found: {path}")
     check_sources(pbip, golden, screenshots)
     folder = root / name
@@ -71,6 +73,8 @@ def create_migration(name: str, pbip: Path, config: Path, policy: Path, root: Pa
         shutil.copytree(golden, folder / "input" / "golden", ignore=IGNORE)
     if screenshots is not None:
         shutil.copytree(screenshots, folder / "input" / "screenshots", ignore=IGNORE)
+    if snowflake_columns is not None:
+        shutil.copy(snowflake_columns, folder / "input" / "snowflake_columns.csv")
     for sub in ("parsed", "output", "logs"):
         (folder / sub).mkdir()
     (folder / "state.json").write_text(json.dumps({"status": "not_started"}) + "\n", encoding="utf-8", newline="\n")

@@ -32,6 +32,11 @@ l0_preflight_agreement:
   description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).
   tolerance_pts: 0
 
+l0_field_check_agreement:
+  level: L0
+  description: share of fixtures whose check-fields result (pass/fail) matches expected.yaml (expected_field_check, default pass).
+  tolerance_pts: 0
+
 l0_synthetic_queries_ok:
   level: L0
   description: share of the fixtures' generated queries that run on synth-data output and return at least one row.

@@ -20,4 +20,5 @@ Every module gets pytest tests in `tests/`.
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
 | `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess | built (first rules) |
 | `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |
-| `inventory.py`, `check_fields.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |
+| `check_fields.py` | `pbimig check-fields`: needed tables/columns → Snowflake names, checked against INFORMATION_SCHEMA metadata → `parsed/field_map.json` | built |
+| `inventory.py`, `reconcile.py`, `deploy.py`, `metrics.py`, `state.py` | see CLAUDE.md | placeholders |

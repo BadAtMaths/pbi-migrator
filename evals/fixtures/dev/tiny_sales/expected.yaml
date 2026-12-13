@@ -3,6 +3,7 @@ what_it_tests: Smallest happy path. One page, 4 visuals, Snowflake-only import m
 # pbip/ is synthetic (generated, no data rows). Golden CSVs are added when reconcile is built.
 # Ids come from `uv run pbimig parse` (parsed/*.json).
 expected_preflight: pass     # policy.yaml + migration_config.yaml in this folder are valid
+expected_field_check: pass   # every needed table/column is in snowflake_columns.csv
 must_escalate: false
 expected_last_phase: report
 expected_statuses:

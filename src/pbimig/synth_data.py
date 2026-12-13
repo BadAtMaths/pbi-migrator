@@ -59,7 +59,7 @@ def relationship_keys(relationships: list[dict]) -> tuple[set, dict]:
 def filter_values(report: dict) -> dict:
     """{(table, column): [values]} used by report, page and visual filters."""
     found: dict = {}
-    filters = list(report.get("filters", []))
+    filters = list(report.get("report_filters", []))
     for item in report.get("pages", []) + report.get("visuals", []):
         filters += item.get("filters", [])
     for f in filters:

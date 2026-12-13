@@ -80,15 +80,16 @@ def run_guard(split: str) -> list[dict]:
 def run_fixture_code(split: str) -> dict:
     """Run the plain-code steps (preflight, parse, translate-rules, synth-data) on each fixture's pbip/ folder.
 
-    Returns {"coverage", "rule_share", "preflight", "synthetic_queries"}: each {fixture: pct}.
-    preflight is 100 when the preflight result (pass/fail) matches expected.yaml's expected_preflight (default pass).
+    Returns {"coverage", "rule_share", "preflight", "field_check", "synthetic_queries"}: each {fixture: pct}.
+    preflight / field_check are 100 when the result (pass/fail) matches expected.yaml's
+    expected_preflight / expected_field_check (default pass).
     """
     from pbimig.migration_folder import create_migration
     from pbimig.parse_pbip import ParseError, parse
     from pbimig.preflight import run_preflight
     from pbimig.translate_rules import translate_all
 
-    out = {"coverage": {}, "rule_share": {}, "preflight": {}, "synthetic_queries": {}}
+    out = {"coverage": {}, "rule_share": {}, "preflight": {}, "field_check": {}, "synthetic_queries": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
         fixture = pbip.parent
@@ -96,10 +97,15 @@ def run_fixture_code(split: str) -> dict:
             expected = yaml.safe_load((fixture / "expected.yaml").read_text(encoding="utf-8")) or {}
             with tempfile.TemporaryDirectory() as tmp:
                 golden = fixture / "golden" if (fixture / "golden").is_dir() else None
+                columns = fixture / "snowflake_columns.csv"
                 folder = create_migration(name.replace("_", "-").lower(), pbip, fixture / "migration_config.yaml",
-                                          fixture / "policy.yaml", Path(tmp), golden=golden)
+                                          fixture / "policy.yaml", Path(tmp), golden=golden,
+                                          snowflake_columns=columns if columns.is_file() else None)
                 passed = run_preflight(folder)["passed"]
+                fields_ok = run_field_check(folder, name)
             out["preflight"][name] = 100.0 if passed == (expected.get("expected_preflight", "pass") == "pass") else 0.0
+            out["field_check"][name] = 100.0 if fields_ok == (expected.get("expected_field_check", "pass") == "pass") \
+                else 0.0
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 out["coverage"][name] = parse(pbip, Path(tmp) / "parsed")["coverage_pct"]
@@ -114,6 +120,18 @@ def run_fixture_code(split: str) -> dict:
             if ok is not None:
                 out["synthetic_queries"][name] = ok
     return out
+
+
+def run_field_check(folder: Path, fixture: str) -> bool:
+    """parse into the migration folder, then check-fields. False if either is missing or fails."""
+    from pbimig.parse_pbip import ParseError, parse
+    try:
+        parse(folder / "input" / "pbip", folder / "parsed")
+        from pbimig.check_fields import run_check_fields
+        return run_check_fields(folder)["passed"]
+    except (ParseError, ImportError) as exc:
+        log.info("FIELD CHECK FAIL %s: %s", fixture, exc)
+        return False
 
 
 def run_synthetic_queries(parsed: Path, app: Path, fixture: str) -> float | None:
@@ -275,6 +293,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
         "l0_preflight_agreement": mean(fixture_code.get("preflight")),
+        "l0_field_check_agreement": mean(fixture_code.get("field_check")),
         "l0_synthetic_queries_ok": mean(fixture_code.get("synthetic_queries")),
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),

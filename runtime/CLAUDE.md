@@ -18,7 +18,8 @@ you **stop and escalate** (see "Escalation"). You never guess to keep going.
 5. **Policy decides.** Querying real tables, deploying, and which targets/schemas/roles are allowed
    are decided **only** by `policy.yaml`. Defaults, guesses and inferred values never count as approval.
    Approval of one phase does not approve the next.
-6. **No invented names.** Every table and column you use must exist in `parsed/snowflake_columns.json`.
+6. **No invented names.** Every table and column you use must be in `parsed/field_map.json` with status `ok`,
+   `calculated` or (below real mode only) `unverified`. Use the Snowflake names it gives.
 7. **Never claim parity** until `reconcile` passes. Unverified apps keep the warning banner.
 8. **Security lives in Snowflake.** Never implement row-level security in Streamlit code.
 9. **Use the scripts.** Steps marked *script* are run with the command shown; never redo their work by hand.
@@ -63,8 +64,8 @@ first unfinished phase. If `state.json` has no `run_id`, create one (`YYYYMMDD-H
 | Phase | Do | By | Gate to pass before next phase |
 |---|---|---|---|
 | 0 Preflight | `uv run pbimig preflight` → `logs/preflight.json` — checks inputs exist, PBIP (not PBIX), policy and config valid, golden files present, Snowflake connection works (real mode only) | script | All checks pass (exit code 0). A failed check is never fixed by editing inputs: escalate |
-| 1 Inventory + parse | `uv run pbimig inventory` then `uv run pbimig parse` → `parsed/report.json`, `parsed/model.json`, `parsed/dependencies.json`, `parsed/text_flags.json`, `parsed/parse_summary.json`, `parsed/snowflake_columns.json`. Log one `warning` event per entry in `text_flags.json` | script | Parse coverage (`parse_summary.json`) ≥ policy minimum |
-| 2 Plan | Delegate to **spec-drafter** → `parsed/migration_spec.yaml` + `parsed/file_plan.md`. Then `uv run pbimig check-fields` and `uv run pbimig check-policy --phase plan` | AI + script | Every field exists; no unhandled source; file plan has no unresolved gaps |
+| 1 Inventory + parse | `uv run pbimig inventory` then `uv run pbimig parse` → `parsed/report.json`, `parsed/model.json`, `parsed/dependencies.json`, `parsed/text_flags.json`, `parsed/parse_summary.json`. Log one `warning` event per entry in `text_flags.json` | script | Parse coverage (`parse_summary.json`) ≥ policy minimum |
+| 2 Plan | Delegate to **spec-drafter** → `parsed/migration_spec.yaml` + `parsed/file_plan.md`. Then `uv run pbimig check-fields` (→ `parsed/field_map.json`: model name → Snowflake name and status per column; `parsed/snowflake_columns.json`) and `uv run pbimig check-policy --phase plan` | AI + script | check-fields exit code 0 (`unverified` columns allowed only below real mode); no unhandled source; file plan has no unresolved gaps |
 | 3 Translate | `uv run pbimig translate-rules` (pattern library first) → `output/app/sql/*.sql`, `output/translations.json` (status + reason per visual and measure), `output/model/batch_NN.request.json` (what the rules could not translate). Delegate each batch file to **calc-translator** | script + AI | Every in-scope measure has a status; no `blocked` item marked required |
 | 4 Synthetic build | `uv run pbimig synth-data` → `output/app/synthetic/*.csv` (one per table, made up from definitions; never edit or replace them), then delegate pages to **page-builder** (one per PBIR page, in parallel, max 4). Mode: `prototype_synthetic` | script + AI | App runs locally on synthetic data; banner present |
 | 5 Cutover | `uv run pbimig check-policy --phase cutover`, then switch `output/app/data_layer.py` to real tables. **Only the data layer changes.** Mode: `real` | script + AI | Policy allows `real` mode for these exact tables |

@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, translate-rules, synth-data. The others exit with an error until they are built.
+Implemented: preflight, parse, check-fields, translate-rules, synth-data. The others exit with an error until they are built.
 """
 
 import argparse
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 log = logging.getLogger("pbimig")
-NOT_BUILT = ["inventory", "check-fields", "check-policy", "reconcile", "deploy", "metrics"]
+NOT_BUILT = ["inventory", "check-policy", "reconcile", "deploy", "metrics"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     p_rules = sub.add_parser("translate-rules", help="parsed/*.json -> SQL per visual with the DAX rule library")
     p_rules.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_rules.add_argument("--out", type=Path, default=Path("output"))
+    p_fields = sub.add_parser("check-fields", help="phase 2: every needed table/column exists in Snowflake")
+    p_fields.add_argument("--folder", type=Path, default=Path("."))
     p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
     p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
@@ -36,6 +38,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "preflight":
         from pbimig.preflight import run_preflight
         return 0 if run_preflight(args.folder)["passed"] else 1
+    if args.command == "check-fields":
+        from pbimig.check_fields import run_check_fields
+        from pbimig.yaml_rules import InputError
+        missing = [n for n in ("parsed/model.json", "parsed/dependencies.json", "policy.yaml",
+                               "input/migration_config.yaml") if not (args.folder / n).exists()]
+        if missing:
+            log.error("check-fields: missing %s in %s (run `pbimig parse` first)", missing, args.folder)
+            return 2
+        try:
+            return 0 if run_check_fields(args.folder)["passed"] else 1
+        except InputError as exc:
+            log.error("check-fields: invalid input: %s", exc)
+            return 2
     if args.command == "parse":
         from pbimig.parse_pbip import ParseError, parse
         try:

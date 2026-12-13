@@ -27,11 +27,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy", type=Path, required=True)
     parser.add_argument("--golden", type=Path)
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--snowflake-columns", type=Path,
+                        help="CSV export of INFORMATION_SCHEMA.COLUMNS (TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, "
+                             "COLUMN_NAME, DATA_TYPE) for check-fields when the policy allows no Snowflake access")
     parser.add_argument("--root", type=Path, default=REPO / "migrations")
     args = parser.parse_args(argv)
     try:
         folder = create_migration(args.name, args.pbip, args.config, args.policy, args.root,
-                                  golden=args.golden, screenshots=args.screenshots)
+                                  golden=args.golden, screenshots=args.screenshots,
+                                  snowflake_columns=args.snowflake_columns)
     except MigrationError as exc:
         log.error("not created: %s", exc)
         return 2

@@ -1,6 +1,7 @@
 {
   "dev": {
     "metrics": {
+      "l0_field_check_agreement": 100.0,
       "l0_fixture_rule_share": 100.0,
       "l0_guard_correct": 100.0,
       "l0_parse_coverage": 100.0,
@@ -16,7 +17,7 @@
       "l3_status_agreement": 0.0,
       "stability_pass_all_runs": 59.1
     },
-    "run_id": "20261213-220724",
+    "run_id": "20261213-221457",
     "runs": 3
   }
 }

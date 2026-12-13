@@ -65,9 +65,11 @@ def test_same_seed_same_bytes_and_stale_files_removed(parsed, tmp_path):
     assert (tmp_path / "other" / "sales.csv").read_bytes() != first["sales.csv"]
 
 
-def test_filter_values_are_seeded_so_filtered_visuals_have_rows(parsed, tmp_path):
+@pytest.mark.parametrize("level", ["page", "report"])
+def test_filter_values_are_seeded_so_filtered_visuals_have_rows(parsed, tmp_path, level):
     report = json.loads((parsed / "report.json").read_text(encoding="utf-8"))
-    report["pages"][0]["filters"].append(ATLANTIS)                 # a value no made-up pool would contain
+    # A value no made-up pool would contain, on a page filter or a report-level filter.
+    (report["pages"][0]["filters"] if level == "page" else report["report_filters"]).append(ATLANTIS)
     (parsed / "report.json").write_text(json.dumps(report), encoding="utf-8")
     translate_all(parsed, tmp_path / "output")
     synth_all(parsed, tmp_path / "output" / "app" / "synthetic")
