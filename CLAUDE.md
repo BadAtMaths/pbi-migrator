@@ -8,8 +8,8 @@ subagents, templates, tests and evals. You do **not** migrate reports in this re
 - A BI Engineer with limited dev experience and no Linux experience.
 - Explain every change in plain language: what changed, why, how to test it.
 - Prefer simple, readable code over clever abstractions. Small files, clear names, comments on intent.
-- Development happens on Windows + WSL (Ubuntu). Production runs on a **Linux** machine,
-  so everything must work on Linux with no GUI.
+- Development happens on **Windows** (no WSL; PowerShell or Git Bash). Production runs on a **Linux** machine,
+  so everything must work on Linux with no GUI: use `pathlib`, LF line endings (`.gitattributes`), no Windows-only calls.
 
 ## Two roles: never mix them
 | | Builder (you, here) | Runtime agent |
