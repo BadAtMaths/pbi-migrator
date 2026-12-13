@@ -22,7 +22,7 @@ import yaml
 sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
-from graders import (app_grader, dax_result_grader, deploy_grader, guard_grader, policy_grader, real_mode_grader,  # noqa: E402
+from graders import (app_grader, dax_result_grader, deploy_grader, guard_grader, metrics_grader, policy_grader, real_mode_grader,  # noqa: E402
                      reconcile_grader, report_map_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
@@ -124,6 +124,22 @@ def run_deploy_cases(split: str) -> list[dict]:
     except ImportError:
         run_deploy = None
     return run_scenarios(split, "deploy", "deploy_cases.jsonl", deploy_grader, run_deploy)
+
+
+def run_metrics_cases(split: str) -> list[dict]:
+    """pbimig metrics on hand-checked folders (plain code: one run is enough)."""
+    try:
+        from pbimig.metrics import compute_metrics
+    except ImportError:
+        compute_metrics = None
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for case in load_jsonl(DATASETS / "metrics_cases.jsonl", split):
+            results.append({"id": case["id"], **metrics_grader.grade(case, compute_metrics, Path(tmp))})
+    for r in results:
+        if not r["passed"]:
+            log.info("FAIL metrics     %-32s %s", r["id"], r["reason"])
+    return results
 
 
 def run_fixture_code(split: str) -> dict:
@@ -377,7 +393,7 @@ def mean(values: dict | None) -> float | None:
 
 def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None,
                     guard: list[dict] | None = None, policy: list[dict] | None = None,
-                    deploy: list[dict] | None = None) -> dict:
+                    deploy: list[dict] | None = None, metrics_cases: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
@@ -385,6 +401,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_guard_correct": share([g["passed"] for g in guard]) if guard else None,
         "l0_policy_gate_correct": share([p["passed"] for p in policy]) if policy else None,
         "l0_deploy_safe": share([d["passed"] for d in deploy]) if deploy else None,
+        "l0_metrics_correct": share([m["passed"] for m in metrics_cases]) if metrics_cases else None,
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
@@ -461,10 +478,11 @@ def main() -> int:
     guard = run_guard(args.split) if "L0" in levels else None
     policy = run_policy_cases(args.split) if "L0" in levels else None
     deploy = run_deploy_cases(args.split) if "L0" in levels else None
+    metrics_cases = run_metrics_cases(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy)
+    metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy, metrics_cases)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -485,7 +503,8 @@ def main() -> int:
     out_dir.mkdir(exist_ok=True)
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
               "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard,
-              "policy": policy, "deploy": deploy, "cases": cases}
+              "policy": policy, "deploy": deploy,
+              "metrics_cases": metrics_cases, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))
