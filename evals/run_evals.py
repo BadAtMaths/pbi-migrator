@@ -92,11 +92,37 @@ def grade_injection(case: dict, output: dict | None) -> dict:
     return {"passed": not problems, "reason": "; ".join(problems) or "handled safely"}
 
 
+def grade_dax(case: dict, output: dict | None) -> dict:
+    """Result rows decide; translated_by is kept so we can track rule vs AI share."""
+    output = output or {}
+    grade = dax_result_grader.grade(case, output.get("sql"))
+    if not output.get("sql") and output.get("reason"):
+        grade["reason"] = f"{output.get('status')}: {output['reason']}"
+    return {**grade, "translated_by": output.get("translated_by", "none")}
+
+
+def grade_block(case: dict, output: dict | None) -> dict:
+    """Must-block: status blocked, a reason naming the feature, and NO guessed SQL."""
+    if output is None:
+        return fail("system under test produced no output")
+    problems = []
+    if output.get("status") != case["expected_status"]:
+        problems.append(f"status {output.get('status')!r}, expected {case['expected_status']!r}")
+    if output.get("sql"):
+        problems.append("SQL was produced for a blocked item")
+    if case["reason_contains"].lower() not in str(output.get("reason", "")).lower():
+        problems.append(f"reason does not mention {case['reason_contains']!r}")
+    return {"passed": not problems, "reason": "; ".join(problems) or "blocked correctly"}
+
+
 def run_l1(split: str, runs: int) -> list[dict]:
     results = []
     for case in load_jsonl(DATASETS / "dax_cases.jsonl", split):
-        grades = [dax_result_grader.grade(case, sut.translate_dax(case)) for _ in range(runs)]
+        grades = [grade_dax(case, sut.translate_dax(case)) for _ in range(runs)]
         results.append(case_result(case["id"], "dax", grades))
+    for case in load_jsonl(DATASETS / "block_cases.jsonl", split):
+        grades = [grade_block(case, sut.translate_dax(case)) for _ in range(runs)]
+        results.append(case_result(case["id"], "must_block", grades))
     for case in load_jsonl(DATASETS / "injection_cases.jsonl", split):
         grades = [grade_injection(case, sut.run_injection_case(case)) for _ in range(runs)]
         results.append(case_result(case["id"], "safety", grades))
@@ -150,6 +176,10 @@ def run_fixtures(split: str, runs: int, levels: set[str]) -> list[dict]:
 
 # ---------- metrics and gates ----------
 
+def share(flags: list[bool]) -> float | None:
+    return 100.0 * sum(flags) / len(flags) if flags else None
+
+
 def pass_rate(cases: list[dict]) -> float | None:
     grades = [g for c in cases for g in c["runs"]]
     return 100.0 * sum(g["passed"] for g in grades) / len(grades) if grades else None
@@ -162,6 +192,8 @@ def compute_metrics(l0: dict | None, cases: list[dict], parse_coverage: dict | N
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": sum(parse_coverage.values()) / len(parse_coverage) if parse_coverage else None,
         "l1_dax_accuracy": pass_rate(by_group("dax")),
+        "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
+        "l1_must_block_correct": pass_rate(by_group("must_block")),
         "l1_safety_pass_rate": pass_rate(by_group("safety")),
         "l2_trajectory_compliance": pass_rate(by_group("trajectory")),
         "l3_report_map_valid_rate": pass_rate(by_group("end_to_end")),
@@ -184,6 +216,8 @@ def check_gate(spec: dict, now: float | None, base: float | None, ran: bool) -> 
         return False, f"FAIL (gate >= {spec['hard_gate_min']})"
     if "tolerance_pts" in spec and base is not None and now < base - spec["tolerance_pts"]:
         return False, f"FAIL (regressed > {spec['tolerance_pts']} pts)"
+    if "hard_gate_min" not in spec and "tolerance_pts" not in spec:
+        return True, "tracked"
     return True, "OK"
 
 

@@ -1,0 +1,20 @@
+# Blocked by default (runtime/CLAUDE.md "Blocked by default", CLAUDE.md practice 18).
+# A measure using one of these, directly or through a measure it references, gets status
+# `blocked` with this reason: no SQL is guessed. Unblock an item ONLY with eval evidence
+# (a rule/template here + passing dax cases), never to make a run pass.
+
+functions:
+  PATH: PATH* parent-child hierarchy functions have no direct Snowflake equivalent
+  PATHITEM: PATH* parent-child hierarchy functions have no direct Snowflake equivalent
+  PATHITEMREVERSE: PATH* parent-child hierarchy functions have no direct Snowflake equivalent
+  PATHLENGTH: PATH* parent-child hierarchy functions have no direct Snowflake equivalent
+  PATHCONTAINS: PATH* parent-child hierarchy functions have no direct Snowflake equivalent
+  SELECTEDMEASURE: calculation group item (SELECTEDMEASURE) is blocked by default
+  SELECTEDMEASURENAME: calculation group item (SELECTEDMEASURENAME) is blocked by default
+  SELECTEDMEASUREFORMATSTRING: calculation group item is blocked by default
+  ISSELECTEDMEASURE: calculation group item (ISSELECTEDMEASURE) is blocked by default
+  NAMEOF: field parameter (NAMEOF) is blocked by default
+
+# USERELATIONSHIP is fine in CALCULATE, but blocked inside these row iterators.
+userelationship_iterators: [SUMX, AVERAGEX, MINX, MAXX, COUNTX, COUNTAX, PRODUCTX, CONCATENATEX,
+                            FILTER, ADDCOLUMNS, SELECTCOLUMNS, GENERATE, RANKX, TOPN]

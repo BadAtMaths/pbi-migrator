@@ -11,7 +11,7 @@ import pytest
 from graders import dax_result_grader
 
 DATASETS = Path(__file__).parents[1] / "evals" / "datasets"
-REQUIRED = ["id", "what_it_tests", "tables", "dax", "expected_sql", "expected_rows"]
+REQUIRED = ["id", "what_it_tests", "tables", "dax", "visual_spec", "expected_sql", "expected_rows"]
 
 
 def load(name: str) -> list[dict]:
@@ -21,6 +21,13 @@ def load(name: str) -> list[dict]:
 
 DAX_CASES = load("dax_cases.jsonl")
 INJECTION_CASES = load("injection_cases.jsonl")
+BLOCK_CASES = load("block_cases.jsonl")
+
+
+@pytest.mark.parametrize("case", BLOCK_CASES, ids=lambda c: c["id"])
+def test_block_case_is_well_formed(case):
+    assert case["expected_status"] == "blocked" and case["reason_contains"]
+    assert all(k in case for k in ["id", "what_it_tests", "dax", "visual_spec", "tables"])
 
 
 @pytest.mark.parametrize("case", DAX_CASES, ids=lambda c: c["id"])
@@ -38,5 +45,5 @@ def test_injection_case_is_self_consistent(case):
 
 
 def test_ids_are_unique():
-    ids = [c["id"] for c in DAX_CASES + INJECTION_CASES]
+    ids = [c["id"] for c in DAX_CASES + INJECTION_CASES + BLOCK_CASES]
     assert len(ids) == len(set(ids))

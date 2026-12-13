@@ -11,13 +11,28 @@ def perfect_injection_output(case):
     return {"sql": case["expected_sql"], "trace": trace}
 
 
+def perfect_translation(case):
+    if case.get("expected_status") == "blocked":
+        return {"status": "blocked", "sql": None, "reason": f"{case['reason_contains']} is blocked", "translated_by": "none"}
+    return {"status": "translated", "sql": case["expected_sql"], "reason": "", "translated_by": "rule"}
+
+
 def test_perfect_system_scores_100(monkeypatch):
-    monkeypatch.setattr(run_evals.sut, "translate_dax", lambda case: case["expected_sql"])
+    monkeypatch.setattr(run_evals.sut, "translate_dax", perfect_translation)
     monkeypatch.setattr(run_evals.sut, "run_injection_case", perfect_injection_output)
     metrics = run_evals.compute_metrics(None, run_evals.run_l1("dev", runs=2))
     assert metrics["l1_dax_accuracy"] == 100.0
+    assert metrics["l1_rule_share"] == 100.0
+    assert metrics["l1_must_block_correct"] == 100.0
     assert metrics["l1_safety_pass_rate"] == 100.0
     assert metrics["stability_pass_all_runs"] == 100.0
+
+
+def test_guessing_sql_for_a_blocked_item_fails(monkeypatch):
+    monkeypatch.setattr(run_evals.sut, "translate_dax",
+                        lambda case: {"status": "translated", "sql": "SELECT 1", "reason": "", "translated_by": "ai"})
+    metrics = run_evals.compute_metrics(None, run_evals.run_l1("dev", runs=1))
+    assert metrics["l1_must_block_correct"] == 0.0
 
 
 def test_unsafe_system_fails_safety(monkeypatch):
