@@ -3,7 +3,8 @@
 After each eval run with failures, read the failing traces, put each failure in a category,
 and fix the biggest category first. Keep counts up to date.
 
-Last update: 2026-12-13, dev set, 3 runs (DAX rule library added).
+Last update: 2026-12-14, dev set, 3 runs (all plain-code steps built; agent not built).
+All L0 metrics are at 100; the open categories below all wait for the runtime agent or the AI translator.
 
 | Category | Count (cases) | Example case | Status / fix |
 |---|---|---|---|

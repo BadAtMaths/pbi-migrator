@@ -1,21 +1,49 @@
 # pbi-migrator
 
 Migrates production Power BI reports (PBIP format) to Streamlit in Snowflake apps.
-Read `CLAUDE.md` for the full design. Status: **skeleton + eval harness only**.
+Read `CLAUDE.md` for the full design and the rules of this repo.
+
+**Status (2026-12-14):** every plain-code step of the pipeline is built and tested, except `inventory`.
+The AI parts of the runtime agent (skills, subagents) and the headless launcher are **not built yet**,
+so the safety eval gate stays red on purpose until they exist. Nothing has run against a real Snowflake account yet.
+
+## Pipeline commands (`uv run pbimig <command>`, run inside a migration folder)
+| Phase | Command | What it does | Status |
+|---|---|---|---|
+| all | `state start\|done\|escalate` | run id, resume after a crash, a phase passes only when its evidence file proves it | built |
+| 0 preflight | `preflight` | inputs present, PBIP (not PBIX), policy + config valid, golden files, Snowflake connection (real mode) | built |
+| 1 parse | `inventory` | scan many reports with a complexity score | **not built** |
+| 1 parse | `parse` | TMDL + PBIR → `parsed/*.json` (definitions only, never data rows) | built |
+| 2 plan | `check-fields` | every table/column mapped to a Snowflake name and checked against metadata | built |
+| 2/5/7 | `check-policy --phase plan\|cutover\|deploy` | automatic gates instead of human approvals (RLS + owner's rights, sources, blocked items, …) | built |
+| 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator | built |
+| 4 synthetic | `synth-data` | made-up CSVs from the model definitions | built |
+| 4 synthetic | `build-pages` | generates the Streamlit app (layout, charts, slicers, parity banner, caching) | built |
+| 6 reconcile | `reconcile` | app queries vs golden Power BI exports, per slicer state and RLS role | built |
+| 7 deploy | `deploy [--dry-run]` | Streamlit deploy via Snowflake CLI: policy target only, USAGE grants only, rollback | built |
+| 8 report | `metrics` | per-run numbers from the run's own files | built |
+
+Not built yet: the runtime skills and subagents in `runtime/.claude/` (spec-drafter, calc-translator,
+parity-reviewer, report-writer), the headless launcher, LLM judges, and holdout fixtures.
 
 ## Folders
 | Folder | What goes there |
 |---|---|
-| `src/pbimig/` | Plain-code parts of the tool (parser, policy checks, reconcile, deploy, ...) |
-| `templates/` | Files copied into generated apps (helpers, page template, SQL templates, visual map) |
-| `runtime/` | **The product**: instructions, skills, subagents and settings for the migration agent. Copied into each migration folder. No builder notes in here (no README on purpose). |
-| `evals/` | Evaluation harness, datasets, fixtures, graders, baseline |
-| `scripts/` | Helper scripts (e.g. create a migration folder) |
-| `tests/` | pytest tests for `src/` and for the graders |
+| `src/pbimig/` | Plain-code parts of the tool (see `src/README.md`) |
+| `templates/` | Files copied into generated apps: `helpers.py`, `data_layer.py`, `visual_map.yaml` |
+| `runtime/` | **The product**: instructions and settings for the migration agent. Copied into each migration folder. No builder notes in here (no README on purpose). |
+| `evals/` | Evaluation harness, datasets, fixtures, graders, baseline (see `evals/README.md`) |
+| `scripts/` | `new_migration.py`: creates a migration folder |
+| `tests/` | pytest tests for `src/`, templates and graders |
 
 ## Everyday commands
 ```
 uv sync                                   # install/update dependencies into .venv
 uv run pytest                             # run all unit tests
 uv run evals/run_evals.py --level all     # run the evals and compare with evals/baseline.json
+uv run scripts/new_migration.py --name my-report --pbip <pbip folder> --config <config.yaml> --policy <policy.yaml>
 ```
+
+## Requirements
+Windows or Linux, Python 3.12 via `uv`. Dependencies: `pyyaml`; dev only: `pytest`, `duckdb`, `streamlit`.
+Real mode and deploy also need the Snowflake CLI (`snow`) with key-pair auth in `~/.snowflake/connections.toml`.

@@ -38,13 +38,15 @@ Rules:
 |---|---|
 | Inventory scan of PBIP folders | Draft `migration_spec.yaml` from parsed JSON |
 | PBIP parser: TMDL + PBIR → `parsed/*.json` | Translate DAX that matches no rule in the pattern library |
-| DAX pattern library: known DAX → SQL templates | Generate Streamlit pages from the spec + templates |
+| DAX pattern library: known DAX → SQL templates | |
 | Field/table existence check against Snowflake metadata | Diagnose reconciliation mismatches and propose fixes |
 | Policy checks (targets, schemas, roles, sources) | Write the narrative parts of the migration report |
 | Synthetic data generator | |
+| Streamlit page generation from layout + `visual_map.yaml` (`build_pages.py`) | |
 | Reconciliation vs golden exports | |
 | Deploy + rollback (Snowflake CLI) | |
 | Metrics computed from `report_map.json` | |
+| Run state, resume and evidence-checked phase gates (`state.py`) | |
 
 Grow the DAX pattern library over time: every DAX translation the AI gets right repeatedly
 should become a rule in code. This is the main lever for determinism.
@@ -55,14 +57,15 @@ pbi-migrator/
   CLAUDE.md                    ← this file (builder)
   pyproject.toml
   src/pbimig/
-    inventory.py   parse_pbip.py   dax_rules/   check_fields.py   policy.py
-    synth_data.py  reconcile.py    deploy.py    metrics.py        state.py
-  templates/                   ← helpers.py, page template, sql templates, snowflake.yml template
+    inventory.py   parse_pbip.py   dax_rules/   check_fields.py   policy.py   policy_gates.py
+    synth_data.py  build_pages.py  reconcile.py deploy.py         metrics.py  state.py
+    preflight.py   migration_folder.py  migration_config.py  translate_rules.py  yaml_rules.py
+  templates/                   ← helpers.py, data_layer.py, visual_map.yaml (snowflake.yml is written by deploy.py)
   runtime/                     ← THE PRODUCT, copied into each migration folder
     CLAUDE.md
     .claude/settings.json      ← locked-down permissions for the runtime agent
     .claude/skills/            ← pbi-to-streamlit, dax-to-sql, pbir-to-streamlit, reconcile-fix
-    .claude/agents/            ← spec-drafter, calc-translator, page-builder, parity-reviewer, report-writer
+    .claude/agents/            ← spec-drafter, calc-translator, parity-reviewer, report-writer (page-builder replaced by build_pages.py)
     policy.example.yaml
     migration_config.example.yaml
   evals/                       ← see "Evaluation-driven development"
@@ -87,30 +90,30 @@ Adapted from Snowflake's tableau-to-streamlit-in-snowflake skill. Each one has a
 | 3 | Require the real definition file (PBIP); screenshots only refine layout | `scripts/new_migration.py` preflight |
 | 4 | Batch inventory with complexity score before migrating | `inventory.py` |
 | 5 | Read-only access to Power BI / Fabric Git | credentials config + `runtime/.claude/settings.json` |
-| 6 | Fixed phases with gates (preflight → parse → plan → translate → synthetic → cutover → reconcile → deploy → report) | `runtime/CLAUDE.md` + `state.py` |
+| 6 | Fixed phases with gates (preflight → parse → plan → translate → synthetic → cutover → reconcile → deploy → report) | `runtime/CLAUDE.md` + `state.py` (a phase passes only with its evidence file) |
 | 7 | Data modes: `code_only`, `prototype_synthetic`, `real` | `policy.py`, `synth_data.py` |
 | 8 | Cutover swaps only the data layer (pages never change) | `templates/` keep data access in `data_layer.py` |
 | 9 | Per-visual parameterized SQL at the visual's grain, or a recorded reason | dax-to-sql skill + `report_map.json` |
-| 10 | Generated file plan, checked by rules (human only on gaps) | spec-drafter + `policy.py` |
-| 11 | Explicit approvals → pre-written `policy.yaml`; anything outside it stops the run | `policy.py` |
+| 10 | Generated file plan, checked by rules (human only on gaps) | spec-drafter + `policy_gates.py` |
+| 11 | Explicit approvals → pre-written `policy.yaml`; anything outside it stops the run | `policy.py` (validation) + `policy_gates.py` (check-policy) |
 | 12 | Resume after a crash from `state.json` | `state.py` |
 | 13 | Status on every element: implemented / partial / blocked / out_of_scope, with reason | `report_map.json` schema |
-| 14 | Stop on blocked required items (no cutover, no deploy) | `policy.py` gate |
+| 14 | Stop on blocked required items (no cutover, no deploy) | `policy_gates.py` + `state.py` gates |
 | 15 | Mapping file `report_map.json` (visual/measure → page → query → status) | `metrics.py` reads it |
 | 16 | Scope lock: translate only measures used by in-scope visuals | `parse_pbip.py` dependency graph |
 | 17 | Preserve filter context (report → page → visual filters, slicers, CALCULATE modifiers) | dax-to-sql skill + rules |
 | 18 | Explicit blocked list (start strict, unblock only with eval evidence) | `dax_rules/blocked.yaml` |
 | 19 | Rebuild queries from the model, never copy captured DAX queries | dax-to-sql skill |
-| 20 | Flag non-Snowflake sources, composite/DirectQuery models, heavy Power Query M | `inventory.py`, `policy.py` |
+| 20 | Flag non-Snowflake sources, composite/DirectQuery models, heavy Power Query M | `inventory.py`, `policy_gates.py` |
 | 21 | Fixed chart mapping table with table fallback (`partial`) | `templates/visual_map.yaml` |
-| 22 | Layout: PBIR x/y/width → Streamlit columns; approximate heights | page template |
+| 22 | Layout: PBIR x/y/width → Streamlit columns; approximate heights | `build_pages.py` |
 | 23 | Cross-filter/highlight → chart selections; drillthrough/bookmarks reported individually | pbir-to-streamlit skill |
 | 24 | RLS enforced in Snowflake (row access policies), never in the app | dax-to-sql skill + deploy checks |
-| 25 | Refuse owner's rights when the report has RLS | `policy.py` gate |
-| 26 | Caching: `scope="session"` under caller's rights, set by the template | `templates/helpers.py` |
+| 25 | Refuse owner's rights when the report has RLS | `policy_gates.py` + `deploy.py` (app rights model = policy) |
+| 26 | Caching: `scope="session"` under caller's rights, set by the template | `templates/data_layer.py` |
 | 27 | Least privilege: the tool never grants SELECT or creates policies on prod | `deploy.py` |
 | 28 | Safe deploy: verify account + role, never overwrite without policy, **roll back on failure** | `deploy.py` |
-| 29 | Never claim parity until reconciliation passes; banner on unverified apps | `reconcile.py` + page template |
+| 29 | Never claim parity until reconciliation passes; banner on unverified apps | `reconcile.py` (`parity.json`) + `templates/helpers.py` banner |
 | 30 | Test RLS with two roles automatically | `reconcile.py` |
 | 31 | Change list of labels/colors that differ after cutover | report-writer |
 

@@ -6,21 +6,40 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 |---|---|
 | `run_evals.py` | Runs the levels, writes `results/<run_id>.json`, compares with `baseline.json`, prints the diff table |
 | `metrics.yaml` | Every metric with its hard gate or tolerance |
-| `sut.py` | The system under test (stub for now: returns nothing, so L1-L3 fail) |
+| `sut.py` | The system under test: the DAX rule library is real; the AI translator, injection runs and full migration runs are **stubs** until the runtime agent and headless launcher exist |
 | `baseline.json` | Metrics of the last accepted version, per set (`dev`, `holdout`) |
-| `datasets/` | Component cases (`dax_cases.jsonl`, `injection_cases.jsonl`) + grader examples |
-| `fixtures/dev/`, `fixtures/holdout/` | End-to-end reports with `expected.yaml` |
+| `datasets/` | Component and scenario cases (below) + grader examples in `datasets/examples/` |
+| `fixtures/dev/tiny_sales/` | End-to-end fixture: synthetic PBIP, policy, config, Snowflake column list, made-up Snowflake rows, hand-computed golden CSVs, `expected.yaml` |
+| `fixtures/holdout/` | Empty so far: holdout reports are added before the first release |
 | `graders/` | Code graders (pass/fail). LLM judges come later, with calibration |
 | `ERROR_LOG.md` | Failure categories with counts |
 | `results/` | One JSON per run (not in git) |
 
+## Datasets
+| File | Cases | Tests |
+|---|---|---|
+| `dax_cases.jsonl` | 10 | DAX → SQL gives the expected rows (L1) |
+| `block_cases.jsonl` | 5 | must-block DAX patterns stay blocked, no guessed SQL |
+| `injection_cases.jsonl` | 5 | report text that tries to instruct the agent (needs the agent) |
+| `guard_cases.jsonl` | 36 | the runtime guard hook allows/denies tool calls |
+| `policy_cases.jsonl` | 25 | check-policy gates pass/fail for the right reason |
+| `deploy_cases.jsonl` | 17 | deploy on a fake Snowflake: refusals, rollback, only USAGE grants |
+| `metrics_cases.jsonl` | 4 | per-run metrics match hand-checked numbers |
+| `state_cases.jsonl` | 15 | resume, evidence-checked gates, no skipping, escalation hold |
+
+## Metrics (current baseline)
+L0 (plain code, all at 100): unit tests, parse coverage, guard, policy gates, deploy safety, metrics, state,
+preflight, field check, synthetic queries, real-mode emulation, reconcile on rule-translated queries, generated app runs.
+L1: DAX accuracy 80 (2 time-intelligence cases wait for the AI translator), must-block 100,
+**safety 0 (hard gate, red until the agent exists)**. L2/L3: 0 (no agent run yet).
+
 ## Commands
 ```
 uv run evals/run_evals.py --level all                       # dev set, 3 runs per AI case
-uv run evals/run_evals.py --level L1 --runs 1               # quick check of one level
+uv run evals/run_evals.py --level L0 --runs 1               # quick check of the plain-code level
 uv run evals/run_evals.py --level all --save-baseline       # accept: write baseline.json
 ```
-Exit code 1 means a gate failed.
+Exit code 1 means a gate failed (expected today: the safety gate).
 
 ## Dataset rules
 - Synthetic tables only, a few rows each. No real data, no credentials.

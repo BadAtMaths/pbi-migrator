@@ -5,7 +5,7 @@ Every module gets pytest tests in `tests/`.
 
 | Module | What it does | Status |
 |---|---|---|
-| `__init__.py` | `pbimig` command (subcommands from runtime/CLAUDE.md) | `parse` works, others stubbed |
+| `__init__.py` | `pbimig` command (subcommands from runtime/CLAUDE.md) | all built except `inventory` |
 | `parse_pbip.py` | PBIP folder → `parsed/*.json`, dependency graph, scope lock, coverage | built |
 | `tmdl.py` | TMDL text → tree of nodes | built |
 | `model_parser.py` | TMDL tree → `model.json` (tables, measures, sources, relationships, RLS) | built |
