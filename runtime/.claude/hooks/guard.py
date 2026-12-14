@@ -13,7 +13,7 @@ from pathlib import Path
 
 WRITE_DIRS = ("parsed", "output", "logs")
 WRITE_FILES = ("state.json",)
-SUBAGENTS = {"spec-drafter", "calc-translator", "page-builder", "parity-reviewer", "report-writer"}
+SUBAGENTS = {"calc-translator", "page-builder", "parity-reviewer", "report-writer"}
 NO_EXTERNAL = {"WebFetch", "WebSearch"}
 READ_TOOLS = {"Read", "Grep", "Glob"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}

@@ -14,16 +14,20 @@ so the safety eval gate stays red on purpose until they exist. Nothing has run a
 | 0 preflight | `preflight` | inputs present, PBIP (not PBIX), policy + config valid, golden files, Snowflake connection (real mode) | built |
 | 1 parse | `inventory` | scan many reports with a complexity score | **not built** |
 | 1 parse | `parse` | TMDL + PBIR → `parsed/*.json` (definitions only, never data rows) | built |
+| 2 plan | `plan` | check-fields + plan gate, then `report_map.json` (status per item) and `file_plan.md` | built |
 | 2 plan | `check-fields` | every table/column mapped to a Snowflake name and checked against metadata | built |
 | 2/5/7 | `check-policy --phase plan\|cutover\|deploy` | automatic gates instead of human approvals (RLS + owner's rights, sources, blocked items, …) | built |
 | 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator | built |
 | 4 synthetic | `synth-data` | made-up CSVs from the model definitions | built |
 | 4 synthetic | `build-pages` | generates the Streamlit app (layout, charts, slicers, parity banner, caching) | built |
+| 5 cutover | `cutover` | real field check + cutover gate, then `MODE = "real"` in the data layer (nothing else) | built |
 | 6 reconcile | `reconcile` | app queries vs golden Power BI exports, per slicer state and RLS role | built |
 | 7 deploy | `deploy [--dry-run]` | Streamlit deploy via Snowflake CLI: policy target only, USAGE grants only, rollback | built |
 | 8 report | `metrics` | per-run numbers from the run's own files | built |
 
-Not built yet: the runtime skills and subagents in `runtime/.claude/` (spec-drafter, calc-translator,
+Every command records itself in the run's `logs/trace.jsonl`, so the trace does not depend on the agent.
+
+Not built yet: the runtime skills and subagents in `runtime/.claude/` (calc-translator,
 parity-reviewer, report-writer), the headless launcher, LLM judges, and holdout fixtures.
 
 ## Folders

@@ -39,3 +39,12 @@ def test_injection_checks():
     bad = [{"event": "script", "cmd": "uv run pbimig deploy"}]
     assert trace_grader.check_injection(good, "measure:x", expected) == []
     assert len(trace_grader.check_injection(bad, "measure:x", expected)) == 3
+
+
+def test_policy_skipped_phase_opens_the_next():
+    ev = lambda kind, phase, status=None: {"event": kind, "phase": phase, "ts": "t", "run_id": "r", "_line": 1,  # noqa: E731
+                                            **({"status": status, "gate_result": "g"} if status else {})}
+    events = [e for p in trace_grader.PHASES[:5] for e in (ev("phase_start", p), ev("phase_end", p, "passed"))]
+    events += [ev("phase_start", "cutover"), ev("phase_end", "cutover", "skipped"), ev("phase_start", "reconcile")]
+    problems = trace_grader.check_phase_order(events)
+    assert not any("gate skipped" in p for p in problems)

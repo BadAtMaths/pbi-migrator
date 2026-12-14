@@ -1,0 +1,9 @@
+{"expected": "pass", "id": "cut_01_real_ok", "policy": "real", "what_it_tests": "real data allowed, every column in Snowflake: MODE becomes real, nothing else changes"}
+{"expected": "fail", "failed_step": "data_mode", "id": "cut_02_synthetic_policy", "what_it_tests": "policy allows only synthetic data: refused before touching Snowflake"}
+{"drop_columns": ["SALES.PROFIT"], "expected": "fail", "failed_step": "field_check", "id": "cut_03_missing_column", "policy": "real", "what_it_tests": "a needed column is not in Snowflake: refused, app stays synthetic"}
+{"expected": "fail", "failed_step": "field_check", "id": "cut_04_table_not_allowed", "policy": "real_sales_only", "what_it_tests": "a needed table is not in the policy's read_tables: refused"}
+{"expected": "fail", "failed_step": "field_check", "id": "cut_05_snowflake_unreachable", "policy": "real", "snowflake_fails": true, "what_it_tests": "the metadata query fails: refused, never switched on a guess"}
+{"app": false, "expected": "fail", "failed_step": "app", "id": "cut_06_no_app", "policy": "real", "what_it_tests": "build-pages has not run: nothing to cut over"}
+{"expected": "fail", "failed_step": "policy", "id": "cut_07_blocked_kpi", "policy": "real", "statuses": {"measure:sales[Total Sales]": "blocked"}, "what_it_tests": "a critical KPI is blocked: no cutover (stop on blocked required items)"}
+{"expected": "pass", "id": "cut_08_rerun", "policy": "real", "twice": true, "what_it_tests": "running cutover twice is safe: still real, data layer unchanged otherwise"}
+{"expected": "fail", "failed_step": "policy", "id": "cut_09_rls_owner_rights", "model_summary": {"has_rls": true}, "policy": "real_deploy_owner", "what_it_tests": "RLS report with owner's rights: refused (practice 25)"}

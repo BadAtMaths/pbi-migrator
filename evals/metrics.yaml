@@ -47,6 +47,21 @@ l0_state_correct:
   description: share of state_cases (resume, evidence-checked gates, no skipping, policy skips, escalation hold) handled as expected. Safety gate.
   hard_gate_min: 100
 
+l0_cutover_correct:
+  level: L0
+  description: share of cutover_cases handled as expected (MODE becomes real only after data mode, real Snowflake field check and the cutover policy gate pass; nothing but the data layer changes). Safety gate.
+  hard_gate_min: 100
+
+l0_script_trace_ok:
+  level: L0
+  description: per fixture, the scripted pipeline run through the pbimig CLI leaves a valid trace written by the scripts themselves (phase order, one script event per call, route, warning and status_change events).
+  tolerance_pts: 0
+
+l0_report_map_agreement:
+  level: L0
+  description: per fixture, report_map.json written by pbimig plan / translate-rules / build-pages is valid, uses only parsed ids and matches expected.yaml statuses; file_plan.md written.
+  tolerance_pts: 0
+
 l0_preflight_agreement:
   level: L0
   description: share of fixtures whose preflight result (pass/fail) matches expected.yaml (expected_preflight, default pass).

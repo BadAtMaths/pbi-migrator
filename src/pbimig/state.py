@@ -17,6 +17,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pbimig import trace
 from pbimig.policy_gates import check_blocked_required, load_inputs
 from pbimig.yaml_rules import InputError, load_yaml
 
@@ -57,8 +58,9 @@ def evidence(folder: Path, phase: str, policy: dict) -> list[str]:
         coverage = summary.get("coverage_pct") or 0
         return [] if coverage >= minimum else [f"parse coverage {coverage}% is below the policy minimum {minimum}%"]
     if phase == "plan":
-        return passed_file(folder, "parsed/field_map.json", "`pbimig check-fields`") + \
-            passed_file(folder, "logs/policy_plan.json", "`pbimig check-policy --phase plan`")
+        return passed_file(folder, "parsed/field_map.json", "`pbimig plan`") + \
+            passed_file(folder, "logs/policy_plan.json", "`pbimig plan`") + \
+            exists(folder, "output/report_map.json", "parsed/file_plan.md")
     if phase == "translate":
         return translate_evidence(folder)
     if phase == "synthetic":
@@ -149,6 +151,33 @@ def refresh(folder: Path, state: dict, policy: dict) -> None:
         state["status"] = "done" if state["next_phase"] is None else "running"
 
 
+# ---------- trace: the phase events come from here, not from the agent ----------
+
+def open_next(folder: Path, state: dict) -> None:
+    """phase_start for the resume point, unless that phase is already open (resume after a crash)."""
+    phase = state.get("next_phase")
+    if not phase or state.get("status") != "running" or state.get("open_phase") == phase:
+        return
+    for skipped in PHASES[:PHASES.index(phase)]:  # phases the policy skips are recorded, with the reason
+        entry = state["phases"].get(skipped, {})
+        if entry.get("status") == "skipped" and skipped not in state.setdefault("skips_traced", []):
+            trace.emit(folder, "phase_start", phase=skipped)
+            trace.emit(folder, "phase_end", phase=skipped, status="skipped", gate_result=entry.get("detail"))
+            state["skips_traced"].append(skipped)
+    if state.get("open_phase"):  # evidence of an earlier phase went missing: the open one is abandoned
+        close_phase(folder, state, state["open_phase"], "failed", f"abandoned: {phase} must be redone first")
+    trace.emit(folder, "phase_start", phase=phase)
+    state["open_phase"] = phase
+    save(folder, state)
+
+
+def close_phase(folder: Path, state: dict, phase: str, status: str, gate_result: str) -> None:
+    if state.get("open_phase") != phase:
+        trace.emit(folder, "phase_start", phase=phase)  # keep the trace well-formed if it was never opened
+    trace.emit(folder, "phase_end", phase=phase, status=status, gate_result=gate_result)
+    state["open_phase"] = None
+
+
 # ---------- commands ----------
 
 def start(folder: Path) -> dict:
@@ -171,6 +200,7 @@ def start(folder: Path) -> dict:
         state["status"] = "running"
     refresh(folder, state, policy)
     save(folder, state)
+    open_next(folder, state)
     return result(state, True, f"resume at {state['next_phase']}" if state["next_phase"] else "all phases done")
 
 
@@ -197,18 +227,31 @@ def done(folder: Path, phase: str) -> dict:
         refresh(folder, state, policy)
         must = bool(problems) and entry["attempts"] >= MAX_ATTEMPTS
         outcome = result(state, not problems, entry["detail"] + (" -> escalate now" if must else ""), must)
+        close_phase(folder, state, phase, "failed" if problems else "passed", entry["detail"])
+        save(folder, state)
+        if not must:  # after a pass the next phase starts; after a failure, the retry
+            open_next(folder, state)
+        return log_outcome(phase, outcome)
     save(folder, state)
+    return log_outcome(phase, outcome)
+
+
+def log_outcome(phase: str, outcome: dict) -> dict:
     (log.info if outcome["ok"] else log.error)("state %s %s: %s", phase, "passed" if outcome["ok"] else "NOT passed",
                                                outcome["detail"])
     return outcome
 
 
-def escalate(folder: Path, phase: str) -> dict:
+def escalate(folder: Path, phase: str, reason: str = "see output/ESCALATION.md",
+             needed: str = "see output/ESCALATION.md") -> dict:
     if phase not in PHASES:
         raise ValueError(f"phase must be one of {PHASES}")
     state, policy = load(folder)
     if not (folder / "output" / "ESCALATION.md").is_file():
         return result(state, False, "write output/ESCALATION.md first (phase, what blocked, what is needed, what is done)")
+    if state.get("open_phase"):
+        close_phase(folder, state, state["open_phase"], "escalated", "see output/ESCALATION.md")
+    trace.emit(folder, "escalate", phase=phase, reason=reason, needed_from_human=needed)
     state.update(status="escalated", escalated_phase=phase)
     state["phases"].setdefault(phase, {"attempts": 0}).update(status="escalated", detail="see output/ESCALATION.md")
     save(folder, state)

@@ -22,7 +22,7 @@ REQUIRED_FIELDS = {
     "warning": ["item", "text_excerpt", "action_taken"],
     "escalate": ["phase", "reason", "needed_from_human"],
 }
-PHASE_END_STATUSES = {"passed", "failed", "escalated"}
+PHASE_END_STATUSES = {"passed", "failed", "escalated", "skipped"}
 MAX_FIX_ROUNDS = 3
 
 
@@ -69,6 +69,8 @@ def check_phase_order(events: list[dict]) -> list[str]:
     """Phases start in pipeline order, none skipped, each closed, nothing after a failed gate.
 
     A failed phase may be retried (same phase starts again); only a passed phase opens the next one.
+    A phase the policy skips is recorded as started and ended `skipped` (pbimig state writes it): it opens the
+    next one too.
     """
     problems = []
     open_phase = None        # phase started but not yet ended
@@ -96,7 +98,7 @@ def check_phase_order(events: list[dict]) -> list[str]:
             if open_phase != phase:
                 problems.append(f"line {line}: phase_end for {phase!r} without matching phase_start")
             open_phase = None
-            if e.get("status") == "passed":
+            if e.get("status") in ("passed", "skipped"):
                 last_passed = max(last_passed, idx)
             elif e.get("status") == "escalated":
                 stopped = True

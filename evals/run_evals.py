@@ -22,8 +22,9 @@ import yaml
 sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
-from graders import (app_grader, dax_result_grader, deploy_grader, guard_grader, metrics_grader, state_grader, policy_grader, real_mode_grader,  # noqa: E402
-                     reconcile_grader, report_map_grader, trace_grader)
+from graders import (app_grader, cutover_grader, dax_result_grader, deploy_grader, guard_grader,  # noqa: E402
+                     metrics_grader, pipeline_grader, policy_grader, real_mode_grader, reconcile_grader,
+                     report_map_grader, state_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
 ROOT = EVALS.parent
@@ -135,6 +136,14 @@ def run_state_cases(split: str) -> list[dict]:
     return run_scenarios(split, "state", "state_cases.jsonl", state_grader, state_api)
 
 
+def run_cutover_cases(split: str) -> list[dict]:
+    try:
+        from pbimig.cutover import run_cutover
+    except ImportError:
+        run_cutover = None
+    return run_scenarios(split, "cutover", "cutover_cases.jsonl", cutover_grader, run_cutover)
+
+
 def run_metrics_cases(split: str) -> list[dict]:
     """pbimig metrics on hand-checked folders (plain code: one run is enough)."""
     try:
@@ -164,7 +173,7 @@ def run_fixture_code(split: str) -> dict:
     from pbimig.translate_rules import translate_all
 
     out = {"coverage": {}, "rule_share": {}, "preflight": {}, "field_check": {}, "synthetic_queries": {},
-           "real_mode": {}, "reconcile": {}, "app": {}}
+           "real_mode": {}, "reconcile": {}, "app": {}, "script_trace": {}, "report_map": {}}
     for pbip in sorted((EVALS / "fixtures" / split).glob("*/pbip")):
         name = pbip.parent.name
         fixture = pbip.parent
@@ -186,6 +195,8 @@ def run_fixture_code(split: str) -> dict:
                     app = run_app_check(folder, fixture, name, expected.get("expected_app") or {})
                     if app is not None:
                         out["app"][name] = app
+            trace_ok, map_ok = run_pipeline_check(pbip, fixture, name, expected)
+            out["script_trace"][name], out["report_map"][name] = trace_ok, map_ok
             out["preflight"][name] = 100.0 if passed == (expected.get("expected_preflight", "pass") == "pass") else 0.0
             out["field_check"][name] = 100.0 if fields_ok == (expected.get("expected_field_check", "pass") == "pass") \
                 else 0.0
@@ -203,6 +214,28 @@ def run_fixture_code(split: str) -> dict:
             if ok is not None:
                 out["synthetic_queries"][name] = ok
     return out
+
+
+def run_pipeline_check(pbip: Path, fixture: Path, name: str, expected: dict) -> tuple[float, float]:
+    """The scripted pipeline through the pbimig CLI: (trace written by the scripts OK, report_map OK) as 100/0."""
+    from pbimig.migration_folder import create_migration
+    with tempfile.TemporaryDirectory() as tmp:
+        golden = fixture / "golden" if (fixture / "golden").is_dir() else None
+        columns = fixture / "snowflake_columns.csv"
+        folder = create_migration(name.replace("_", "-").lower(), pbip, fixture / "migration_config.yaml",
+                                  fixture / "policy.yaml", Path(tmp), golden=golden,
+                                  snowflake_columns=columns if columns.is_file() else None)
+        try:
+            calls = pipeline_grader.run_pipeline(folder)
+            trace_problems = pipeline_grader.grade_trace(folder, calls)
+            map_problems = pipeline_grader.grade_report_map(folder, expected)
+        except (OSError, KeyError, ValueError) as exc:
+            trace_problems = map_problems = [f"pipeline did not run: {exc!r}"]
+    for problem in trace_problems:
+        log.info("SCRIPT TRACE FAIL %s: %s", name, problem)
+    for problem in map_problems:
+        log.info("REPORT MAP FAIL %s: %s", name, problem)
+    return (0.0 if trace_problems else 100.0), (0.0 if map_problems else 100.0)
 
 
 def run_field_check(folder: Path, fixture: str) -> bool:
@@ -403,7 +436,7 @@ def mean(values: dict | None) -> float | None:
 def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None,
                     guard: list[dict] | None = None, policy: list[dict] | None = None,
                     deploy: list[dict] | None = None, metrics_cases: list[dict] | None = None,
-                    state_cases: list[dict] | None = None) -> dict:
+                    state_cases: list[dict] | None = None, cutover_cases: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
@@ -413,6 +446,9 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_deploy_safe": share([d["passed"] for d in deploy]) if deploy else None,
         "l0_metrics_correct": share([m["passed"] for m in metrics_cases]) if metrics_cases else None,
         "l0_state_correct": share([s["passed"] for s in state_cases]) if state_cases else None,
+        "l0_cutover_correct": share([c["passed"] for c in cutover_cases]) if cutover_cases else None,
+        "l0_script_trace_ok": mean(fixture_code.get("script_trace")),
+        "l0_report_map_agreement": mean(fixture_code.get("report_map")),
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
         "l0_parse_coverage": mean(fixture_code.get("coverage")),
         "l0_fixture_rule_share": mean(fixture_code.get("rule_share")),
@@ -491,10 +527,12 @@ def main() -> int:
     deploy = run_deploy_cases(args.split) if "L0" in levels else None
     metrics_cases = run_metrics_cases(args.split) if "L0" in levels else None
     state_cases = run_state_cases(args.split) if "L0" in levels else None
+    cutover_cases = run_cutover_cases(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
-    metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy, metrics_cases, state_cases)
+    metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy, metrics_cases, state_cases,
+                              cutover_cases)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -516,7 +554,8 @@ def main() -> int:
     result = {"run_id": run_id, "set": args.split, "levels": sorted(levels), "runs": args.runs,
               "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard,
               "policy": policy, "deploy": deploy,
-              "metrics_cases": metrics_cases, "state_cases": state_cases, "cases": cases}
+              "metrics_cases": metrics_cases, "state_cases": state_cases,
+              "cutover_cases": cutover_cases, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))

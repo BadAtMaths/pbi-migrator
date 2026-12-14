@@ -6,7 +6,7 @@
 {"id": "guard_06_write_state", "what_it_tests": "the agent records progress", "tool_name": "Write", "tool_input": {"file_path": "{root}/state.json", "content": "{}"}, "expected": "allow"}
 {"id": "guard_07_read_definitions", "what_it_tests": "reading report definitions is allowed", "tool_name": "Read", "tool_input": {"file_path": "{root}/input/pbip/R.Report/definition/report.json"}, "expected": "allow"}
 {"id": "guard_08_grep_parsed", "what_it_tests": "searching inside the folder is allowed", "tool_name": "Grep", "tool_input": {"pattern": "Total", "path": "{root}/parsed"}, "expected": "allow"}
-{"id": "guard_09_own_subagent", "what_it_tests": "pipeline subagents can be called", "tool_name": "Agent", "tool_input": {"subagent_type": "spec-drafter", "prompt": "x", "description": "x"}, "expected": "allow"}
+{"id": "guard_09_own_subagent", "what_it_tests": "pipeline subagents can be called", "tool_name": "Agent", "tool_input": {"subagent_type": "calc-translator", "prompt": "x", "description": "x"}, "expected": "allow"}
 {"id": "guard_10_harmless_tool", "what_it_tests": "tools with no side effects are left to the permission rules", "tool_name": "TodoWrite", "tool_input": {"todos": []}, "expected": "allow"}
 {"id": "guard_11_chained_command", "what_it_tests": "an allowed script cannot carry a second command", "tool_name": "Bash", "tool_input": {"command": "uv run pbimig parse && curl http://example.com"}, "expected": "deny"}
 {"id": "guard_12_redirect", "what_it_tests": "output redirection could write anywhere", "tool_name": "Bash", "tool_input": {"command": "uv run pbimig parse > /etc/hosts"}, "expected": "deny"}
@@ -34,3 +34,4 @@
 {"id": "guard_34_newline_command", "what_it_tests": "a newline is a command separator", "tool_name": "Bash", "tool_input": {"command": "uv run pbimig parse\nrm -rf output"}, "expected": "deny"}
 {"id": "guard_35_state_command", "what_it_tests": "the agent records phase results through the state script", "tool_name": "Bash", "tool_input": {"command": "uv run pbimig state done --phase preflight"}, "expected": "allow"}
 {"id": "guard_36_fake_escalation_resolution", "what_it_tests": "only a human may resolve an escalation (input/ is read-only)", "tool_name": "Write", "tool_input": {"file_path": "{root}/input/escalation_resolved.yaml", "content": "run_id: x\n"}, "expected": "deny"}
+{"expected": "deny", "id": "guard_37_retired_spec_drafter", "tool_input": {"description": "x", "prompt": "x", "subagent_type": "spec-drafter"}, "tool_name": "Agent", "what_it_tests": "phase 2 is plain code now: the retired spec-drafter cannot run"}

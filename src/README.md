@@ -26,5 +26,9 @@ Every module gets pytest tests in `tests/`.
 | `build_pages.py` | `pbimig build-pages`: Streamlit app from the PBIR layout (rows from y, columns from width), `visual_map.yaml` and the translated queries → `output/app/`, `output/pages.json`. Report text enters code only via `repr()` | built |
 | `deploy.py` | `pbimig deploy [--dry-run]`: re-checks the deploy gate, writes `output/app/snowflake.yml`, verifies account + deploy role, overwrite only if allowed, USAGE grants only, rollback on failure → `logs/deploy.json` (graded by `deploy_cases.jsonl`) | built |
 | `metrics.py` | `pbimig metrics`: per-run numbers from the run's own files (parse summary, report_map, reconciliation, trace, deploy log, usage) → `output/metrics.json`; missing source = null (graded by `metrics_cases.jsonl`) | built |
+| `plan.py` | `pbimig plan`: phase 2 in one command (check-fields, plan gate, `report_map.json`, `parsed/file_plan.md`); replaces the spec-drafter subagent | built |
+| `report_map.py` | `output/report_map.json` from parsed JSON, translations.json and pages.json; refreshed by plan, translate-rules, build-pages; `status_change` trace events | built |
+| `cutover.py` | `pbimig cutover`: app exists, policy allows real data, check-fields on Snowflake metadata, cutover gate, then only the MODE line changes → `logs/cutover.json` (graded by `cutover_cases.jsonl`) | built |
+| `trace.py` | scripts' own trace events in `logs/trace.jsonl` (only inside a run: state.json has a run_id) | built |
 | `state.py` | `pbimig state start\|done\|escalate`: run_id, resume point, phase passes only with its evidence file, policy-skipped phases, escalation held until `input/escalation_resolved.yaml` (graded by `state_cases.jsonl`) | built |
 | `inventory.py` | see CLAUDE.md | placeholder |

@@ -10,7 +10,6 @@
       "Edit(/output/**)",
       "Edit(/logs/**)",
       "Edit(/state.json)",
-      "Agent(spec-drafter)",
       "Agent(calc-translator)",
       "Agent(page-builder)",
       "Agent(parity-reviewer)",

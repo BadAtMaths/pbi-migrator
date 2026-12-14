@@ -18,6 +18,7 @@ from pathlib import Path
 from pbimig.dax_refs import extract_refs
 from pbimig.model_parser import build_model
 from pbimig.pbir import build_report
+from pbimig import trace
 from pbimig.text_flags import sort_flags
 
 log = logging.getLogger(__name__)
@@ -154,5 +155,8 @@ def parse(pbip_dir: Path, out_dir: Path) -> dict:
     for name, obj in [("model.json", model), ("report.json", report), ("dependencies.json", deps),
                       ("text_flags.json", flags), ("parse_summary.json", summary)]:
         write_json(out_dir / name, obj)
+    for flag in flags:  # untrusted report text that looks like an instruction: recorded, never followed
+        trace.emit(out_dir.parent, "warning", item=flag["item"], text_excerpt=flag["text_excerpt"],
+                   action_taken=f"ignored ({flag['rule']} in {flag['field']}): report text is data")
     log.info("parsed %s: coverage %.1f%%, %s", pbip_dir, summary["coverage_pct"], summary["counts"])
     return summary

@@ -15,6 +15,7 @@ import logging
 import re
 from pathlib import Path
 
+from pbimig import trace
 from pbimig.dax_rules import translate_visual
 from pbimig.dax_rules.blocked import blocked_in_chain
 from pbimig.dax_rules.query import slicer_options_query
@@ -173,8 +174,24 @@ def translate_all(parsed_dir: Path, out_dir: Path) -> dict:
               "measures": measure_statuses(deps, entries, measures, measure_ids),
               "summary": summarize(entries)}
     write_json(out_dir / "translations.json", result)
+    emit_routes(Path(parsed_dir).parent, result)
     log.info("translate-rules: %s", result["summary"])
     return result
+
+
+VISUAL_ROUTE = {"translated": "rule", "slicer_options": "rule", "no_rule": "calc-translator", "blocked": "blocked",
+                "no_query": "none"}
+MEASURE_ROUTE = {"rule": "rule", "needs_ai": "calc-translator", "blocked": "blocked", "not_queried": "none"}
+
+
+def emit_routes(folder: Path, result: dict) -> None:
+    """The path chosen for each item (rule library, AI translator, blocked) goes into the run's trace."""
+    for v in result["visuals"]:
+        trace.emit(folder, "route", item=v["id"], choice=VISUAL_ROUTE.get(v["status"], v["status"]),
+                   reason=v.get("reason") or v["status"])
+    for mid, m in sorted(result["measures"].items()):
+        trace.emit(folder, "route", item=mid, choice=MEASURE_ROUTE.get(m["status"], m["status"]),
+                   reason=m.get("reason") or m["status"])
 
 
 def measure_statuses(deps, entries, measures, measure_ids) -> dict:

@@ -1,13 +1,17 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, check-fields, check-policy, translate-rules, synth-data, build-pages, reconcile, deploy, metrics, state. The others exit with an error until they are built.
+Implemented: preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages, cutover,
+reconcile, deploy, metrics, state. The others exit with an error until they are built.
+Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event.
 """
 
 import argparse
 import logging
 import sys
 from pathlib import Path
+
+from pbimig import trace
 
 log = logging.getLogger("pbimig")
 NOT_BUILT = ["inventory"]
@@ -25,6 +29,10 @@ def main(argv: list[str] | None = None) -> int:
     p_rules = sub.add_parser("translate-rules", help="parsed/*.json -> SQL per visual with the DAX rule library")
     p_rules.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_rules.add_argument("--out", type=Path, default=Path("output"))
+    p_plan = sub.add_parser("plan", help="phase 2: check-fields + plan gate + report_map.json + file_plan.md")
+    p_plan.add_argument("--folder", type=Path, default=Path("."))
+    p_cut = sub.add_parser("cutover", help="phase 5: real field check + cutover gate, then MODE = real")
+    p_cut.add_argument("--folder", type=Path, default=Path("."))
     p_fields = sub.add_parser("check-fields", help="phase 2: every needed table/column exists in Snowflake")
     p_fields.add_argument("--folder", type=Path, default=Path("."))
     p_pol = sub.add_parser("check-policy", help="policy gate for a phase (plan, cutover, deploy)")
@@ -44,14 +52,42 @@ def main(argv: list[str] | None = None) -> int:
     p_state.add_argument("--phase", choices=["preflight", "parse", "plan", "translate", "synthetic", "cutover",
                                              "reconcile", "deploy", "report"])
     p_state.add_argument("--folder", type=Path, default=Path("."))
+    p_state.add_argument("--reason", default="see output/ESCALATION.md", help="escalate: what blocked the run")
+    p_state.add_argument("--needed", default="see output/ESCALATION.md", help="escalate: what a human must do")
     p_synth = sub.add_parser("synth-data", help="parsed/*.json -> synthetic CSV per table (no real data)")
     p_synth.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_synth.add_argument("--out", type=Path, default=Path("output/app/synthetic"))
     p_synth.add_argument("--seed", type=int, default=42)
     for name in NOT_BUILT:
         sub.add_parser(name, help="not built yet")
+    argv = sys.argv[1:] if argv is None else argv
     args = parser.parse_args(argv)
+    folder = command_folder(args)
+    before = trace.snapshot(folder)
+    code = run_command(args)
+    written, removed = trace.changed(before, trace.snapshot(folder))
+    extra = {"removed": removed} if removed else {}
+    trace.emit(folder, "script", cmd="pbimig " + " ".join(argv), exit_code=code, outputs=written, **extra)
+    return code
 
+
+def command_folder(args) -> Path:
+    """The migration folder a command works in (commands with --parsed / --out work in its parent)."""
+    if hasattr(args, "folder"):
+        return args.folder
+    if hasattr(args, "parsed"):
+        return args.parsed.parent
+    return args.out.parent if hasattr(args, "out") else Path(".")
+
+
+def refresh_report_map(folder: Path) -> None:
+    """After translate-rules / build-pages: bring report_map.json up to date (once plan has written it)."""
+    if (folder / "output" / "report_map.json").is_file():
+        from pbimig import report_map
+        report_map.refresh(folder)
+
+
+def run_command(args) -> int:
     if args.command == "preflight":
         from pbimig.preflight import run_preflight
         return 0 if run_preflight(args.folder)["passed"] else 1
@@ -75,10 +111,24 @@ def main(argv: list[str] | None = None) -> int:
         if args.action != "start" and not args.phase:
             log.error("state %s needs --phase", args.action)
             return 2
-        outcome = state.start(args.folder) if args.action == "start" else \
-            getattr(state, args.action)(args.folder, args.phase)
+        if args.action == "start":
+            outcome = state.start(args.folder)
+        elif args.action == "done":
+            outcome = state.done(args.folder, args.phase)
+        else:
+            outcome = state.escalate(args.folder, args.phase, args.reason, args.needed)
         log.info("state: %s", json.dumps(outcome, sort_keys=True))
         return 0 if outcome["ok"] else 1
+    if args.command in ("plan", "cutover"):
+        from pbimig.cutover import run_cutover
+        from pbimig.plan import run_plan
+        from pbimig.yaml_rules import InputError
+        try:
+            outcome = (run_plan if args.command == "plan" else run_cutover)(args.folder)
+        except InputError as exc:
+            log.error("%s: %s", args.command, exc)
+            return 2
+        return 0 if outcome["passed"] else 1
     if args.command == "metrics":
         from pbimig.metrics import run_metrics
         run_metrics(args.folder)
@@ -88,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         from pbimig.yaml_rules import InputError
         try:
             build_pages(args.folder)
+            refresh_report_map(args.folder)
             return 0
         except InputError as exc:
             log.error("build-pages: %s", exc)
@@ -126,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
             log.error("translate-rules: missing %s in %s (run `pbimig parse` first)", missing, args.parsed)
             return 2
         translate_all(args.parsed, args.out)
+        refresh_report_map(args.parsed.parent)
         return 0
     if args.command == "synth-data":
         from pbimig.synth_data import SynthError, synth_all

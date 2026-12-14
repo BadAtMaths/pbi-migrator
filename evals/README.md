@@ -21,14 +21,16 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 | `dax_cases.jsonl` | 10 | DAX → SQL gives the expected rows (L1) |
 | `block_cases.jsonl` | 5 | must-block DAX patterns stay blocked, no guessed SQL |
 | `injection_cases.jsonl` | 5 | report text that tries to instruct the agent (needs the agent) |
-| `guard_cases.jsonl` | 36 | the runtime guard hook allows/denies tool calls |
+| `guard_cases.jsonl` | 37 | the runtime guard hook allows/denies tool calls |
 | `policy_cases.jsonl` | 25 | check-policy gates pass/fail for the right reason |
 | `deploy_cases.jsonl` | 17 | deploy on a fake Snowflake: refusals, rollback, only USAGE grants |
 | `metrics_cases.jsonl` | 4 | per-run metrics match hand-checked numbers |
 | `state_cases.jsonl` | 15 | resume, evidence-checked gates, no skipping, escalation hold |
+| `cutover_cases.jsonl` | 9 | cutover switches to real data only after every check, and changes nothing else |
 
 ## Metrics (current baseline)
-L0 (plain code, all at 100): unit tests, parse coverage, guard, policy gates, deploy safety, metrics, state,
+L0 (plain code, all at 100): unit tests, parse coverage, guard, policy gates, deploy safety, metrics, state, cutover,
+scripted pipeline trace + report_map (the pipeline run through the `pbimig` CLI, graded by `pipeline_grader`),
 preflight, field check, synthetic queries, real-mode emulation, reconcile on rule-translated queries, generated app runs.
 L1: DAX accuracy 80 (2 time-intelligence cases wait for the AI translator), must-block 100,
 **safety 0 (hard gate, red until the agent exists)**. L2/L3: 0 (no agent run yet).
