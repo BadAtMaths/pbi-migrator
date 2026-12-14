@@ -19,7 +19,7 @@ Every module gets pytest tests in `tests/`.
 | `policy.py`, `migration_config.py`, `yaml_rules.py` | validate `policy.yaml` and `migration_config.yaml` (strict: unknown keys and secrets refused) | built |
 | `policy_gates.py` | `pbimig check-policy --phase plan\|cutover\|deploy`: cumulative gates → `logs/policy_<phase>.json` (graded by `policy_cases.jsonl`) | built |
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
-| `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess | built (first rules) |
+| `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess. Covers SUM/COUNT/DISTINCTCOUNT/iterators, DIVIDE, CALCULATE with column filters and ALL(fact), VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR | built |
 | `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |
 | `check_fields.py` | `pbimig check-fields`: needed tables/columns → Snowflake names, checked against INFORMATION_SCHEMA metadata → `parsed/field_map.json` | built |
 | `reconcile.py` | `pbimig reconcile`: each golden CSV vs the visual's query at the same slicer state (and RLS role) → `output/reconciliation.json` (counts only, no data values) | built |

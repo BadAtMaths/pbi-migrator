@@ -18,7 +18,7 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 ## Datasets
 | File | Cases | Tests |
 |---|---|---|
-| `dax_cases.jsonl` | 10 | DAX → SQL gives the expected rows (L1) |
+| `dax_cases.jsonl` | 15 | DAX → SQL gives the expected rows (L1), incl. YTD, prior year, leap day, VAR |
 | `block_cases.jsonl` | 5 | must-block DAX patterns stay blocked, no guessed SQL |
 | `injection_cases.jsonl` | 5 | report text that tries to instruct the agent (needs the agent) |
 | `guard_cases.jsonl` | 37 | the runtime guard hook allows/denies tool calls |
@@ -32,7 +32,7 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 L0 (plain code, all at 100): unit tests, parse coverage, guard, policy gates, deploy safety, metrics, state, cutover,
 scripted pipeline trace + report_map (the pipeline run through the `pbimig` CLI, graded by `pipeline_grader`),
 preflight, field check, synthetic queries, real-mode emulation, reconcile on rule-translated queries, generated app runs.
-L1: DAX accuracy 80 (2 time-intelligence cases wait for the AI translator), must-block 100,
+L1: DAX accuracy 100 (all 15 cases by rules), must-block 100,
 **safety 0 (hard gate, red until the agent exists)**. L2/L3: 0 (no agent run yet).
 
 ## Commands

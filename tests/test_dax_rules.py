@@ -33,7 +33,7 @@ def test_parser_precedence_and_names():
     assert node["r"]["r"] == {"t": "col", "table": "Sales Fact", "name": "amount"}
     assert parse('sales[region] IN {"A", "B"}')["op"] == "IN"
     with pytest.raises(DaxSyntaxError):
-        parse("VAR x = 1 RETURN x")
+        parse("RETURN 1")
 
 
 def test_blank_plus_number_is_the_number():
@@ -79,7 +79,7 @@ def test_visual_filter_and_countrows_blank():
     ({"M": "SUM(sales[nope])"}, ["M"], [], "unknown column"),
     ({"M": "[M] + 1"}, ["M"], [], "references itself"),
     ({"M": "IF(SUM(sales[amount]) > 0, 1, 0)"}, ["M"], [], "IF"),
-    ({"M": "TOTALYTD(SUM(sales[amount]), sales[region])"}, ["M"], [], "TOTALYTD"),
+    ({"M": "TOTALYTD(SUM(sales[amount]), sales[region])"}, ["M"], [], "relationship"),  # not a date table
 ])
 def test_unsupported_patterns_are_no_rule_never_a_guess(measures, values, group_by, why):
     result = translate_visual(request(measures, values, group_by=group_by))

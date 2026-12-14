@@ -14,11 +14,16 @@ DECIMALS = 6  # numbers are compared after rounding, so 0.1 + 0.2 == 0.3
 
 
 def load_tables(con: duckdb.DuckDBPyConnection, tables: dict) -> None:
-    """Create each table from a case: {"name": {"columns": [[col, type], ...], "rows": [[...], ...]}}."""
+    """Create each table from a case: {"name": {"columns": [[col, type], ...], "rows": [[...], ...]}}.
+
+    A calendar table may give "generate_sql" (a DuckDB SELECT) instead of writing hundreds of date rows by hand.
+    """
     for name, spec in tables.items():
         cols = ", ".join(f'"{col}" {sql_type}' for col, sql_type in spec["columns"])
         con.execute(f'CREATE TABLE "{name}" ({cols})')
-        if spec["rows"]:
+        if spec.get("generate_sql"):
+            con.execute(f'INSERT INTO "{name}" {spec["generate_sql"]}')
+        if spec.get("rows"):
             marks = ", ".join("?" for _ in spec["columns"])
             con.executemany(f'INSERT INTO "{name}" VALUES ({marks})', spec["rows"])
 

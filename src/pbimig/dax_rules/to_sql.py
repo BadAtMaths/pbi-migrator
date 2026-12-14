@@ -10,7 +10,15 @@ Each rule copies Power BI behaviour exactly; anything else raises NoRule (left t
   CALCULATE(x, T[c] = lit, T[c] IN {..}) -> conditional aggregation: SUM(CASE WHEN cond THEN .. END)
   CALCULATE(x, ALL(fact)[, fact filters]) -> scalar subquery over the whole fact table
   [Measure]                        -> the measure's own translation, inlined
+  VAR v = .. RETURN ..             -> each VAR translated once, where it is defined; using it pastes that SQL
+                                      (so a CALCULATE around a VAR does not change it, as in DAX)
+  TOTALYTD(x, D[date]), CALCULATE(x, DATESYTD(D[date]))   -> time intelligence: see query.build_time_query
+  CALCULATE(x, SAMEPERIODLASTYEAR(D[date]))
 Text comparisons are case-insensitive in DAX, so they compare UPPER() on both sides.
+
+Time intelligence changes which DATES are in context, so it cannot be a CASE WHEN inside one GROUP BY.
+The first time a visual meets it, NeedsTimeIntel restarts the visual in "time mode": every aggregate is
+then computed in a CTE per date map ("pieces", e.g. agg_base, agg_sply) and the measure combines them.
 """
 
 import re
@@ -38,6 +46,13 @@ class NoRule(Exception):
     """No rule matches exactly: leave it to the AI translator (never guess)."""
 
 
+class NeedsTimeIntel(NoRule):
+    """The visual uses time intelligence: build it again in time mode (query.build_time_query)."""
+
+
+TIME_FILTERS = {"DATESYTD": "ytd", "SAMEPERIODLASTYEAR": "sply"}
+
+
 @dataclass(frozen=True)
 class Ctx:
     measures: dict                      # measure name -> DAX text
@@ -47,6 +62,9 @@ class Ctx:
     filtered: frozenset = frozenset()   # (table, col) already filtered by an outer CALCULATE
     alias: str | None = None            # table alias inside an ALL() subquery
     stack: tuple = ()                   # measures being inlined (cycle guard)
+    variables: dict = field(default_factory=dict)  # VAR name -> its SQL (translated where it was defined)
+    path: tuple = ()                    # time mode: date maps applied so far, outermost first ("sply", "ytd")
+    # time mode adds "pieces" ({path: [aggregate SQL]}) and "date" ((table, column) of the time functions)
     state: dict = field(default_factory=lambda: {"fact": None, "dims": set()})
 
 
@@ -91,6 +109,20 @@ def when(ctx: Ctx, value: str) -> str:
     return f"CASE WHEN {' AND '.join(ctx.row_filter)} THEN {value} END" if ctx.row_filter else value
 
 
+def lift(ctx: Ctx, sql: str) -> str:
+    """Time mode: an aggregate becomes a column of the CTE for the current date map; elsewhere it stays inline."""
+    if "pieces" not in ctx.state:
+        return sql
+    pieces = ctx.state["pieces"].setdefault(ctx.path, [])
+    if sql not in pieces:
+        pieces.append(sql)
+    return f"{piece_cte(ctx.path)}.p{pieces.index(sql)}"
+
+
+def piece_cte(path: tuple) -> str:
+    return "agg_" + "_".join(path) if path else "agg_base"
+
+
 def blank_add(op: str, a: str, b: str) -> str:
     return f"CASE WHEN ({a}) IS NULL AND ({b}) IS NULL THEN NULL ELSE COALESCE({a}, 0) {op} COALESCE({b}, 0) END"
 
@@ -100,6 +132,15 @@ def agg(node: dict, ctx: Ctx) -> str:
     t = node["t"]
     if t in ("num", "str", "bool"):
         return literal(node)
+    if t == "let":
+        variables = dict(ctx.variables)
+        for name, value in node["vars"]:
+            variables[name] = f"({agg(value, replace(ctx, variables=dict(variables)))})"
+        return agg(node["body"], replace(ctx, variables=variables))
+    if t == "var":
+        if node["name"] not in ctx.variables:
+            raise NoRule(f"unknown variable {node['name']}")
+        return ctx.variables[node["name"]]
     if t == "ref" or (t == "col" and node["name"] in ctx.measures and node["name"] not in ctx.columns.get(node["table"], set())):
         return measure(node["name"], ctx)
     if t == "neg":
@@ -118,7 +159,7 @@ def measure(name: str, ctx: Ctx) -> str:
         raise NoRule(f"unknown measure [{name}]")
     if name in ctx.stack:
         raise NoRule(f"measure [{name}] references itself")
-    return f"({agg(parse(ctx.measures[name]), replace(ctx, stack=ctx.stack + (name,)))})"
+    return f"({agg(parse(ctx.measures[name]), replace(ctx, stack=ctx.stack + (name,), variables={}))})"
 
 
 def fact_column(node: dict, ctx: Ctx) -> str:
@@ -133,21 +174,23 @@ def call(node: dict, ctx: Ctx) -> str:
     if name == "BLANK" and not args:
         return "NULL"
     if name in AGGREGATES and len(args) == 1:
-        return f"{AGGREGATES[name]}({when(ctx, fact_column(args[0], ctx))})"
+        return lift(ctx, f"{AGGREGATES[name]}({when(ctx, fact_column(args[0], ctx))})")
     if name in ("COUNT", "COUNTA") and len(args) == 1:
-        return f"NULLIF(COUNT({when(ctx, fact_column(args[0], ctx))}), 0)"
+        return lift(ctx, f"NULLIF(COUNT({when(ctx, fact_column(args[0], ctx))}), 0)")
     if name == "COUNTROWS" and len(args) == 1 and args[0]["t"] == "table":
         use_fact(ctx, args[0]["name"])
-        return f"NULLIF(COUNT({when(ctx, '1')}), 0)" if ctx.row_filter else "NULLIF(COUNT(*), 0)"
+        return lift(ctx, f"NULLIF(COUNT({when(ctx, '1')}), 0)" if ctx.row_filter else "NULLIF(COUNT(*), 0)")
     if name == "DISTINCTCOUNT" and len(args) == 1:
         col = fact_column(args[0], ctx)
         has_null = " AND ".join(ctx.row_filter + (f"{col} IS NULL",))
-        return f"NULLIF(COUNT(DISTINCT {when(ctx, col)}) + MAX(CASE WHEN {has_null} THEN 1 ELSE 0 END), 0)"
+        return lift(ctx, f"NULLIF(COUNT(DISTINCT {when(ctx, col)}) + MAX(CASE WHEN {has_null} THEN 1 ELSE 0 END), 0)")
     if name == "DISTINCTCOUNTNOBLANK" and len(args) == 1:
-        return f"NULLIF(COUNT(DISTINCT {when(ctx, fact_column(args[0], ctx))}), 0)"
+        return lift(ctx, f"NULLIF(COUNT(DISTINCT {when(ctx, fact_column(args[0], ctx))}), 0)")
     if name in ITERATORS and len(args) == 2 and args[0]["t"] == "table":
         use_fact(ctx, args[0]["name"])
-        return f"{ITERATORS[name]}({when(ctx, row(args[1], ctx, args[0]['name']))})"
+        return lift(ctx, f"{ITERATORS[name]}({when(ctx, row(args[1], ctx, args[0]['name']))})")
+    if name == "TOTALYTD" and len(args) == 2:  # a 3rd/4th argument (filter, year end) has no rule
+        return calculate(args[0], [{"t": "call", "name": "DATESYTD", "args": [args[1]]}], ctx)
     if name == "DIVIDE" and len(args) in (2, 3):
         a, b = agg(args[0], ctx), agg(args[1], ctx)
         if len(args) == 2:
@@ -195,14 +238,37 @@ def predicate(node: dict, ctx: Ctx) -> tuple[tuple[str, str], str]:
     raise NoRule(f"CALCULATE filter with {op} is not handled")
 
 
+def time_filter(node: dict, ctx: Ctx) -> str:
+    """DATESYTD(D[date]) / SAMEPERIODLASTYEAR(D[date]) -> the date map's name. Records the date column."""
+    args = node["args"]
+    if len(args) != 1 or args[0]["t"] != "col":
+        raise NoRule(f"{node['name']} with these arguments is not handled")
+    if "pieces" not in ctx.state:
+        raise NeedsTimeIntel(node["name"])
+    date = (args[0]["table"], args[0]["name"])
+    if date[1] not in ctx.columns.get(date[0], set()):
+        raise NoRule(f"unknown column {date[0]}[{date[1]}]")
+    if ctx.state.get("date") not in (None, date):
+        raise NoRule("time intelligence on two different date columns")
+    ctx.state["date"] = date
+    return TIME_FILTERS[node["name"]]
+
+
 def calculate(expr: dict, filters: list[dict], ctx: Ctx) -> str:
-    remove_all, preds = False, []
+    remove_all, preds, maps = False, [], []
     for f in filters:
-        if f["t"] == "call" and f["name"] in ("ALL", "REMOVEFILTERS") and len(f["args"]) == 1 and f["args"][0]["t"] == "table":
+        if f["t"] == "call" and f["name"] in TIME_FILTERS:
+            maps.append(time_filter(f, ctx))
+        elif f["t"] == "call" and f["name"] in ("ALL", "REMOVEFILTERS") and len(f["args"]) == 1 and f["args"][0]["t"] == "table":
             use_fact(ctx, f["args"][0]["name"])   # ALL on a dimension removes less: not handled
             remove_all = True
         else:
             preds.append(f)
+    if maps and (remove_all or len(maps) > 1):
+        raise NoRule("time intelligence combined with ALL() or another time filter is not handled")
+    date_table = (ctx.state.get("date") or (None,))[0]
+    if maps and any(table == date_table for table, _ in ctx.filtered):
+        raise NoRule("time intelligence inside a CALCULATE filter on the date table is not handled")
     if remove_all:
         # ALL(fact) removes every filter on the fact and its related tables: the visual's grouping and
         # filters, and any outer CALCULATE. Only fact-column filters may be added back.
@@ -223,9 +289,13 @@ def calculate(expr: dict, filters: list[dict], ctx: Ctx) -> str:
         if key in ctx.protected or key in ctx.filtered:
             # CALCULATE REPLACES an existing filter on the same column; conditional aggregation would AND it.
             raise NoRule(f"CALCULATE overrides the visual's own filter on {key[0]}[{key[1]}]")
+        if key[0] == date_table and (maps or ctx.path):
+            # A time function replaces every filter on the date table: mixing both needs more than a rule.
+            raise NoRule("filter on the date table together with time intelligence is not handled")
         conds.append(sql)
         keys.add(key)
-    inner = replace(ctx, row_filter=ctx.row_filter + tuple(conds), filtered=ctx.filtered | keys)
+    inner = replace(ctx, row_filter=ctx.row_filter + tuple(conds), filtered=ctx.filtered | keys,
+                    path=ctx.path + tuple(maps))
     result = agg(expr, inner)  # sets the fact table if not known yet
     # Filters on other tables need those tables joined in the visual's query.
     ctx.state["dims"].update(table for table, _ in keys if table != ctx.state["fact"])

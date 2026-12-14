@@ -7,8 +7,9 @@ Produces a tree of plain dicts ("nodes"):
     {"t": "table", "name": "sales"}                                      bare table name
     {"t": "call", "name": "SUM", "args": [...]}                          function call (name upper-cased)
     {"t": "bin", "op": "+", "l": node, "r": node}    {"t": "neg", "e": node}    {"t": "list", "items": [...]}
-Anything it does not understand (VAR/RETURN, unknown syntax) raises DaxSyntaxError: that is
-"no rule", never a guess.
+    {"t": "let", "vars": [[name, node], ...], "body": node}              VAR name = ... RETURN ...
+    {"t": "var", "name": "total"}                                        a use of a VAR inside its block
+Anything it does not understand (unknown syntax) raises DaxSyntaxError: that is "no rule", never a guess.
 """
 
 import re
@@ -58,6 +59,7 @@ class Parser:
     def __init__(self, text: str):
         self.tokens = tokenize(text)
         self.i = 0
+        self.scopes: list[set[str]] = []  # VAR names visible here (innermost block last)
 
     def peek(self, offset: int = 0) -> tuple[str, str] | None:
         j = self.i + offset
@@ -152,12 +154,16 @@ class Parser:
             return {"t": "table", "name": value[1:-1].replace("''", "'")}
         if kind == "ident":
             upper = value.upper()
-            if upper in ("VAR", "RETURN"):
-                raise DaxSyntaxError("VAR/RETURN is not handled by the rule library")
+            if upper == "VAR":
+                return self.let()
+            if upper == "RETURN":
+                raise DaxSyntaxError("RETURN without VAR")
             if self.is_op("("):
                 return {"t": "call", "name": upper, "args": self.args()}
             if upper in ("TRUE", "FALSE"):
                 return {"t": "bool", "v": upper == "TRUE"}
+            if any(value in scope for scope in self.scopes):
+                return {"t": "var", "name": value}
             return {"t": "table", "name": value}
         if (kind, value) == ("op", "("):
             node = self.or_()
@@ -171,6 +177,28 @@ class Parser:
             self.expect("}")
             return {"t": "list", "items": items}
         raise DaxSyntaxError(f"unexpected token {value!r}")
+
+    def let(self) -> dict:
+        """VAR a = ... [VAR b = ...] RETURN body (the first VAR is already taken)."""
+        self.scopes.append(set())
+        variables = []
+        while True:
+            kind, name = self.take()
+            if kind != "ident" or name.upper() in ("VAR", "RETURN"):
+                raise DaxSyntaxError(f"bad VAR name {name!r}")
+            self.expect("=")
+            variables.append([name, self.or_()])   # a VAR may use the VARs defined before it
+            self.scopes[-1].add(name)
+            if self.is_word("VAR"):
+                self.take()
+                continue
+            if not self.is_word("RETURN"):
+                raise DaxSyntaxError("VAR block without RETURN")
+            self.take()
+            break
+        body = self.or_()
+        self.scopes.pop()
+        return {"t": "let", "vars": variables, "body": body}
 
     def args(self) -> list[dict]:
         self.expect("(")
