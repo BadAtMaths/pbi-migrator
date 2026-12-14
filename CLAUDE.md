@@ -58,6 +58,7 @@ should become a rule in code. This is the main lever for determinism.
 ```
 pbi-migrator/
   CLAUDE.md                    ← this file (builder)
+  docs/HANDOVER.md             ← handover guide: end-to-end flow + every component (keep it current)
   pyproject.toml
   src/pbimig/
     inventory.py   parse_pbip.py   dax_rules/   check_fields.py   policy.py   policy_gates.py
