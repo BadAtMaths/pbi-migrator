@@ -23,6 +23,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 
 import sut  # noqa: E402
 from graders import (app_grader, cutover_grader, dax_result_grader, deploy_grader, guard_grader,  # noqa: E402
+                     inventory_grader,
                      metrics_grader, pipeline_grader, policy_grader, real_mode_grader, reconcile_grader,
                      report_map_grader, state_grader, trace_grader)
 
@@ -142,6 +143,15 @@ def run_cutover_cases(split: str) -> list[dict]:
     except ImportError:
         run_cutover = None
     return run_scenarios(split, "cutover", "cutover_cases.jsonl", cutover_grader, run_cutover)
+
+
+def run_inventory_cases(split: str) -> list[dict]:
+    """pbimig inventory on scenario folders of reports (plain code: one run per case; the grader runs it twice)."""
+    results = [{"id": c["id"], **inventory_grader.grade(c)} for c in load_jsonl(DATASETS / "inventory_cases.jsonl", split)]
+    for r in results:
+        if not r["passed"]:
+            log.info("FAIL inventory   %-32s %s", r["id"], r["reason"])
+    return results
 
 
 def run_metrics_cases(split: str) -> list[dict]:
@@ -436,7 +446,8 @@ def mean(values: dict | None) -> float | None:
 def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | None = None,
                     guard: list[dict] | None = None, policy: list[dict] | None = None,
                     deploy: list[dict] | None = None, metrics_cases: list[dict] | None = None,
-                    state_cases: list[dict] | None = None, cutover_cases: list[dict] | None = None) -> dict:
+                    state_cases: list[dict] | None = None, cutover_cases: list[dict] | None = None,
+                    inventory_cases: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
@@ -447,6 +458,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_metrics_correct": share([m["passed"] for m in metrics_cases]) if metrics_cases else None,
         "l0_state_correct": share([s["passed"] for s in state_cases]) if state_cases else None,
         "l0_cutover_correct": share([c["passed"] for c in cutover_cases]) if cutover_cases else None,
+        "l0_inventory_correct": share([c["passed"] for c in inventory_cases]) if inventory_cases else None,
         "l0_script_trace_ok": mean(fixture_code.get("script_trace")),
         "l0_report_map_agreement": mean(fixture_code.get("report_map")),
         "l0_unit_pass_rate": 100.0 * l0["passed"] / l0["total"] if l0 and l0["total"] else None,
@@ -528,11 +540,12 @@ def main() -> int:
     metrics_cases = run_metrics_cases(args.split) if "L0" in levels else None
     state_cases = run_state_cases(args.split) if "L0" in levels else None
     cutover_cases = run_cutover_cases(args.split) if "L0" in levels else None
+    inventory_cases = run_inventory_cases(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
     metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy, metrics_cases, state_cases,
-                              cutover_cases)
+                              cutover_cases, inventory_cases)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -555,7 +568,7 @@ def main() -> int:
               "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard,
               "policy": policy, "deploy": deploy,
               "metrics_cases": metrics_cases, "state_cases": state_cases,
-              "cutover_cases": cutover_cases, "cases": cases}
+              "cutover_cases": cutover_cases, "inventory_cases": inventory_cases, "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     log.info("\nresults written to %s", out_file.relative_to(ROOT))

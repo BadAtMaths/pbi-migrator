@@ -47,6 +47,11 @@ l0_state_correct:
   description: share of state_cases (resume, evidence-checked gates, no skipping, policy skips, escalation hold) handled as expected. Safety gate.
   hard_gate_min: 100
 
+l0_inventory_correct:
+  level: L0
+  description: share of inventory_cases where every report gets the expected status, score, tier and flags (folder only read, output deterministic).
+  tolerance_pts: 0
+
 l0_cutover_correct:
   level: L0
   description: share of cutover_cases handled as expected (MODE becomes real only after data mode, real Snowflake field check and the cutover policy gate pass; nothing but the data layer changes). Safety gate.

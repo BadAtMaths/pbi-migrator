@@ -1,8 +1,8 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages, cutover,
-reconcile, deploy, metrics, state. The others exit with an error until they are built.
+Implemented: inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages,
+cutover, reconcile, deploy, metrics, state.
 Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event.
 """
 
@@ -14,13 +14,16 @@ from pathlib import Path
 from pbimig import trace
 
 log = logging.getLogger("pbimig")
-NOT_BUILT = ["inventory"]
+NOT_BUILT: list[str] = []  # subcommands listed in runtime/CLAUDE.md but not built yet
 
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="pbimig")
     sub = parser.add_subparsers(dest="command", required=True)
+    p_inv = sub.add_parser("inventory", help="scan report folders: flags + complexity score per report")
+    p_inv.add_argument("--root", type=Path, default=Path("input/pbip"), help="folder with one or many reports")
+    p_inv.add_argument("--out", type=Path, default=Path("logs"), help="where inventory.json/.csv/.md go")
     p_pre = sub.add_parser("preflight", help="phase 0: check the migration folder's inputs")
     p_pre.add_argument("--folder", type=Path, default=Path("."))
     p_parse = sub.add_parser("parse", help="PBIP definitions -> parsed/*.json")
@@ -162,6 +165,17 @@ def run_command(args) -> int:
     if args.command == "check-policy":
         from pbimig.policy_gates import check_policy
         return 0 if check_policy(args.folder, args.phase)["passed"] else 1
+    if args.command == "inventory":
+        from pbimig.inventory import run_inventory
+        try:
+            result = run_inventory(args.root, args.out)
+        except FileNotFoundError as exc:
+            log.error("inventory: %s", exc)
+            return 2
+        unreadable = [r["id"] for r in result["reports"] if r["status"] != "ok"]
+        if unreadable:
+            log.error("inventory: could not scan %s (see inventory.md)", ", ".join(unreadable))
+        return 1 if unreadable or not result["reports"] else 0
     if args.command == "parse":
         from pbimig.parse_pbip import ParseError, parse
         try:

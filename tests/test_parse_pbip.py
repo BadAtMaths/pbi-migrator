@@ -116,4 +116,3 @@ def test_cli(tmp_path):
     assert main(["parse", "--pbip", str(FIXTURE), "--out", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "parse_summary.json").exists()
     assert main(["parse", "--pbip", str(tmp_path / "missing")]) == 2
-    assert main(["inventory"]) == 1  # not built yet

@@ -7,6 +7,7 @@
       "l0_field_check_agreement": 100.0,
       "l0_fixture_rule_share": 100.0,
       "l0_guard_correct": 100.0,
+      "l0_inventory_correct": 100.0,
       "l0_metrics_correct": 100.0,
       "l0_parse_coverage": 100.0,
       "l0_policy_gate_correct": 100.0,
@@ -27,7 +28,7 @@
       "l3_status_agreement": 0.0,
       "stability_pass_all_runs": 74.1
     },
-    "run_id": "20261214-221706",
+    "run_id": "20261214-234005",
     "runs": 3
   }
 }

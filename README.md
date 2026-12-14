@@ -3,7 +3,7 @@
 Migrates production Power BI reports (PBIP format) to Streamlit in Snowflake apps.
 Read `CLAUDE.md` for the full design and the rules of this repo.
 
-**Status (2026-12-14):** every plain-code step of the pipeline is built and tested, except `inventory`.
+**Status (2026-12-14):** every plain-code step of the pipeline is built and tested.
 The AI parts of the runtime agent (skills, subagents) and the headless launcher are **not built yet**,
 so the safety eval gate stays red on purpose until they exist. Nothing has run against a real Snowflake account yet.
 
@@ -12,7 +12,7 @@ so the safety eval gate stays red on purpose until they exist. Nothing has run a
 |---|---|---|---|
 | all | `state start\|done\|escalate` | run id, resume after a crash, a phase passes only when its evidence file proves it | built |
 | 0 preflight | `preflight` | inputs present, PBIP (not PBIX), policy + config valid, golden files, Snowflake connection (real mode) | built |
-| 1 parse | `inventory` | scan many reports with a complexity score | **not built** |
+| 1 parse | `inventory [--root <folder>] [--out <folder>]` | scan one or many reports: risk flags + complexity score + tier → `inventory.json/.csv/.md` | built |
 | 1 parse | `parse` | TMDL + PBIR → `parsed/*.json` (definitions only, never data rows) | built |
 | 2 plan | `plan` | check-fields + plan gate, then `report_map.json` (status per item) and `file_plan.md` | built |
 | 2 plan | `check-fields` | every table/column mapped to a Snowflake name and checked against metadata | built |

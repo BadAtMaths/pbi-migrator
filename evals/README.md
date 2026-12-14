@@ -27,9 +27,10 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 | `metrics_cases.jsonl` | 4 | per-run metrics match hand-checked numbers |
 | `state_cases.jsonl` | 15 | resume, evidence-checked gates, no skipping, escalation hold |
 | `cutover_cases.jsonl` | 9 | cutover switches to real data only after every check, and changes nothing else |
+| `inventory_cases.jsonl` | 12 | inventory gives each report the right status, score, tier and flags; read-only; deterministic |
 
 ## Metrics (current baseline)
-L0 (plain code, all at 100): unit tests, parse coverage, guard, policy gates, deploy safety, metrics, state, cutover,
+L0 (plain code, all at 100): unit tests, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover,
 scripted pipeline trace + report_map (the pipeline run through the `pbimig` CLI, graded by `pipeline_grader`),
 preflight, field check, synthetic queries, real-mode emulation, reconcile on rule-translated queries, generated app runs.
 L1: DAX accuracy 100 (all 15 cases by rules), must-block 100,

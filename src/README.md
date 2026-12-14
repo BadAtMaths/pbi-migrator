@@ -5,7 +5,7 @@ Every module gets pytest tests in `tests/`.
 
 | Module | What it does | Status |
 |---|---|---|
-| `__init__.py` | `pbimig` command (subcommands from runtime/CLAUDE.md) | all built except `inventory` |
+| `__init__.py` | `pbimig` command (subcommands from runtime/CLAUDE.md) | all built |
 | `parse_pbip.py` | PBIP folder → `parsed/*.json`, dependency graph, scope lock, coverage | built |
 | `tmdl.py` | TMDL text → tree of nodes | built |
 | `model_parser.py` | TMDL tree → `model.json` (tables, measures, sources, relationships, RLS) | built |
@@ -31,4 +31,4 @@ Every module gets pytest tests in `tests/`.
 | `cutover.py` | `pbimig cutover`: app exists, policy allows real data, check-fields on Snowflake metadata, cutover gate, then only the MODE line changes → `logs/cutover.json` (graded by `cutover_cases.jsonl`) | built |
 | `trace.py` | scripts' own trace events in `logs/trace.jsonl` (only inside a run: state.json has a run_id) | built |
 | `state.py` | `pbimig state start\|done\|escalate`: run_id, resume point, phase passes only with its evidence file, policy-skipped phases, escalation held until `input/escalation_resolved.yaml` (graded by `state_cases.jsonl`) | built |
-| `inventory.py` | see CLAUDE.md | placeholder |
+| `inventory.py` | `pbimig inventory`: scan a folder of reports (PBIP projects, lone .pbix files), parse + rule-translate each in a temp folder, flags (RLS, non-Snowflake, DirectQuery, heavy M, needs AI, blocked, …), score from `POINTS`, tier → `inventory.json/.csv/.md` | built |
