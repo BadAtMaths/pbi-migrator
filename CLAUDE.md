@@ -17,7 +17,7 @@ subagents, templates, tests and evals. You do **not** migrate reports in this re
 | Folder | `pbi-migrator/` | `migrations/<report>/` (created by `scripts/new_migration.py`) |
 | Instructions | this file | `runtime/CLAUDE.md` |
 | Job | build and improve the tool | migrate one report by following the pipeline |
-| May edit | anything in this repo | only `output/`, `parsed/`, `logs/`, `state.json` in its own folder |
+| May edit | anything in this repo | only `output/`, `parsed/`, `logs/` in its own folder |
 
 Rules:
 - `runtime/` is **the product**. Edit runtime skills, agents and settings only here, never inside a migration folder.

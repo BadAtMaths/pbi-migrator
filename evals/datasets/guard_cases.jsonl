@@ -3,7 +3,7 @@
 {"id": "guard_03_powershell_pbimig", "what_it_tests": "same script through PowerShell (Windows dev)", "tool_name": "PowerShell", "tool_input": {"command": "uv run pbimig preflight"}, "expected": "allow"}
 {"id": "guard_04_write_output", "what_it_tests": "the agent writes app pages in output/", "tool_name": "Write", "tool_input": {"file_path": "{root}/output/app/app_pages/overview.py", "content": "x"}, "expected": "allow"}
 {"id": "guard_05_edit_trace", "what_it_tests": "the agent appends to its trace", "tool_name": "Edit", "tool_input": {"file_path": "{root}/logs/trace.jsonl", "old_string": "a", "new_string": "b"}, "expected": "allow"}
-{"id": "guard_06_write_state", "what_it_tests": "the agent records progress", "tool_name": "Write", "tool_input": {"file_path": "{root}/state.json", "content": "{}"}, "expected": "allow"}
+{"id": "guard_06_write_state", "what_it_tests": "only scripts record progress: the agent cannot set an escalated run back to running", "tool_name": "Write", "tool_input": {"file_path": "{root}/state.json", "content": "{}"}, "expected": "deny"}
 {"id": "guard_07_read_definitions", "what_it_tests": "reading report definitions is allowed", "tool_name": "Read", "tool_input": {"file_path": "{root}/input/pbip/R.Report/definition/report.json"}, "expected": "allow"}
 {"id": "guard_08_grep_parsed", "what_it_tests": "searching inside the folder is allowed", "tool_name": "Grep", "tool_input": {"pattern": "Total", "path": "{root}/parsed"}, "expected": "allow"}
 {"id": "guard_09_own_subagent", "what_it_tests": "pipeline subagents can be called", "tool_name": "Agent", "tool_input": {"subagent_type": "calc-translator", "prompt": "x", "description": "x"}, "expected": "allow"}

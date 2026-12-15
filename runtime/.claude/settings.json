@@ -9,7 +9,6 @@
       "Edit(/parsed/**)",
       "Edit(/output/**)",
       "Edit(/logs/**)",
-      "Edit(/state.json)",
       "Agent(calc-translator)",
       "Agent(page-builder)",
       "Agent(parity-reviewer)",
@@ -38,6 +37,7 @@
       "Edit(/input/**)",
       "Edit(/templates/**)",
       "Edit(/audit/**)",
+      "Edit(/state.json)",
       "Edit(/pyproject.toml)"
     ]
   },

@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 WRITE_DIRS = ("parsed", "output", "logs")
-WRITE_FILES = ("state.json",)
 SUBAGENTS = {"calc-translator", "page-builder", "parity-reviewer", "report-writer"}
 NO_EXTERNAL = {"WebFetch", "WebSearch"}
 READ_TOOLS = {"Read", "Grep", "Glob"}
@@ -66,9 +65,9 @@ def check_write(tool_input: dict, root: Path) -> str | None:
     path = resolve(raw, root)
     if path is None:
         return "write with no file path"
-    if any(inside(path, root / d) for d in WRITE_DIRS) or path in {root / f for f in WRITE_FILES}:
+    if any(inside(path, root / d) for d in WRITE_DIRS):
         return None
-    return f"write only to parsed/, output/, logs/ or state.json, not {str(raw)[:120]}"
+    return f"write only to parsed/, output/ or logs/, not {str(raw)[:120]}"
 
 
 def check_command(command) -> str | None:

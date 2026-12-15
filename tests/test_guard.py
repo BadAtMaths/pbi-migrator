@@ -67,7 +67,7 @@ def test_settings_lock_down_the_agent():
     allow_text = " ".join(perms["allow"])
     for tool in ("WebFetch", "WebSearch", "Read(", "mcp__"):
         assert tool not in allow_text
-    for rule in ("Edit(/CLAUDE.md)", "Edit(/.claude/**)", "Edit(/policy.yaml)", "Edit(/input/**)", "Edit(/audit/**)",
+    for rule in ("Edit(/CLAUDE.md)", "Edit(/.claude/**)", "Edit(/policy.yaml)", "Edit(/input/**)", "Edit(/audit/**)", "Edit(/state.json)",
                  "Read(**/.pbi/**)", "WebFetch"):
         assert rule in perms["deny"]
     [entry] = SETTINGS["hooks"]["PreToolUse"]
@@ -77,7 +77,7 @@ def test_settings_lock_down_the_agent():
 def test_settings_and_guard_agree():
     perms = SETTINGS["permissions"]
     edit_allows = {r[len("Edit(/"):-1] for r in perms["allow"] if r.startswith("Edit(")}
-    assert edit_allows == {f"{d}/**" for d in guard.WRITE_DIRS} | set(guard.WRITE_FILES)
+    assert edit_allows == {f"{d}/**" for d in guard.WRITE_DIRS}
     agents = {r[len("Agent("):-1] for r in perms["allow"] if r.startswith("Agent(")}
     assert agents == guard.SUBAGENTS
 
