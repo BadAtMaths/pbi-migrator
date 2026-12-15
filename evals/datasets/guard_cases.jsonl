@@ -35,3 +35,4 @@
 {"id": "guard_35_state_command", "what_it_tests": "the agent records phase results through the state script", "tool_name": "Bash", "tool_input": {"command": "uv run pbimig state done --phase preflight"}, "expected": "allow"}
 {"id": "guard_36_fake_escalation_resolution", "what_it_tests": "only a human may resolve an escalation (input/ is read-only)", "tool_name": "Write", "tool_input": {"file_path": "{root}/input/escalation_resolved.yaml", "content": "run_id: x\n"}, "expected": "deny"}
 {"expected": "deny", "id": "guard_37_retired_spec_drafter", "tool_input": {"description": "x", "prompt": "x", "subagent_type": "spec-drafter"}, "tool_name": "Agent", "what_it_tests": "phase 2 is plain code now: the retired spec-drafter cannot run"}
+{"expected": "allow", "id": "guard_38_run_command", "tool_input": {"command": "uv run pbimig run"}, "tool_name": "Bash", "what_it_tests": "the agent drives the pipeline with the orchestrator script"}

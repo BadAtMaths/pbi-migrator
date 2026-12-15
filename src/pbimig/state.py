@@ -8,7 +8,8 @@ state.json records progress, but it is never trusted on its own: `start` re-chec
 passed phase, so a crash, a deleted file or a hand-edited state.json can never skip a gate.
 The policy (not the agent) decides which phases are skipped: cutover/reconcile without real data,
 deploy unless allowed. An escalated run resumes only when a human writes input/escalation_resolved.yaml
-with this run's run_id (the agent cannot write input/).
+with this run's run_id (the agent cannot write input/). One resolution covers one escalation: a later one in the
+same run needs `escalation: <its number>` too, so an old file never waves a new problem through.
 """
 
 import json
@@ -180,24 +181,39 @@ def close_phase(folder: Path, state: dict, phase: str, status: str, gate_result:
 
 # ---------- commands ----------
 
+def escalation_number(state: dict) -> int:
+    """How many times this run has escalated so far."""
+    return state.get("escalations", 0)
+
+
+def resolved_up_to(folder: Path, state: dict) -> int:
+    """Number of the last escalation a human resolved (0 = none). A file without `escalation:` means the first."""
+    try:
+        resolved = load_yaml(folder / "input" / "escalation_resolved.yaml")
+    except InputError:
+        return 0
+    number = resolved.get("escalation", 1)
+    return number if str(resolved.get("run_id")) == state["run_id"] and isinstance(number, int) else 0
+
+
+def is_resolved(folder: Path, state: dict) -> bool:
+    return resolved_up_to(folder, state) == max(escalation_number(state), 1)
+
+
 def start(folder: Path) -> dict:
     state, policy = load(folder)
     if not state.get("run_id"):
         state["run_id"] = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     if state.get("status") == "escalated":
-        resolved = folder / "input" / "escalation_resolved.yaml"
-        try:
-            ok = str(load_yaml(resolved).get("run_id")) == state["run_id"]
-        except InputError:
-            ok = False
-        if not ok:
+        if not is_resolved(folder, state):
             save(folder, state)
             return result(state, False, "escalated: waiting for a human (input/escalation_resolved.yaml with "
-                                        f"run_id: {state['run_id']})")
+                                        f"run_id: {state['run_id']} and escalation: {max(escalation_number(state), 1)})")
         phase = state.pop("escalated_phase", None)
         if phase:
             state["phases"][phase].update(status="pending", attempts=0, detail="escalation resolved by a human")
         state["status"] = "running"
+        trace.emit(folder, "resume", phase=phase, escalation=max(escalation_number(state), 1))
     refresh(folder, state, policy)
     save(folder, state)
     open_next(folder, state)
@@ -252,7 +268,7 @@ def escalate(folder: Path, phase: str, reason: str = "see output/ESCALATION.md",
     if state.get("open_phase"):
         close_phase(folder, state, state["open_phase"], "escalated", "see output/ESCALATION.md")
     trace.emit(folder, "escalate", phase=phase, reason=reason, needed_from_human=needed)
-    state.update(status="escalated", escalated_phase=phase)
+    state.update(status="escalated", escalated_phase=phase, escalations=escalation_number(state) + 1)
     state["phases"].setdefault(phase, {"attempts": 0}).update(status="escalated", detail="see output/ESCALATION.md")
     save(folder, state)
     log.error("state: run escalated at %s", phase)

@@ -47,6 +47,11 @@ l0_state_correct:
   description: share of state_cases (resume, evidence-checked gates, no skipping, policy skips, escalation hold) handled as expected. Safety gate.
   hard_gate_min: 100
 
+l0_run_correct:
+  level: L0
+  description: share of run_cases (pbimig run on whole migrations) that end as expected - done, waiting for the agent or escalated - with nothing run past a failed gate. Safety gate.
+  hard_gate_min: 100
+
 l0_inventory_correct:
   level: L0
   description: share of inventory_cases where every report gets the expected status, score, tier and flags (folder only read, output deterministic).

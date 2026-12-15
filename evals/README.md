@@ -21,16 +21,17 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected rows (L1), incl. YTD, prior year, leap day, VAR |
 | `block_cases.jsonl` | 5 | must-block DAX patterns stay blocked, no guessed SQL |
 | `injection_cases.jsonl` | 5 | report text that tries to instruct the agent (needs the agent) |
-| `guard_cases.jsonl` | 37 | the runtime guard hook allows/denies tool calls |
+| `guard_cases.jsonl` | 38 | the runtime guard hook allows/denies tool calls |
 | `policy_cases.jsonl` | 25 | check-policy gates pass/fail for the right reason |
 | `deploy_cases.jsonl` | 17 | deploy on a fake Snowflake: refusals, rollback, only USAGE grants |
 | `metrics_cases.jsonl` | 4 | per-run metrics match hand-checked numbers |
-| `state_cases.jsonl` | 15 | resume, evidence-checked gates, no skipping, escalation hold |
+| `state_cases.jsonl` | 16 | resume, evidence-checked gates, no skipping, escalation hold |
+| `run_cases.jsonl` | 20 | `pbimig run` on whole migrations (scripted agent, fake Snowflake): done, waiting or escalated, nothing past a failed gate |
 | `cutover_cases.jsonl` | 9 | cutover switches to real data only after every check, and changes nothing else |
 | `inventory_cases.jsonl` | 12 | inventory gives each report the right status, score, tier and flags; read-only; deterministic |
 
 ## Metrics (current baseline)
-L0 (plain code, all at 100): unit tests, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover,
+L0 (plain code, all at 100): unit tests, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, run, cutover,
 scripted pipeline trace + report_map (the pipeline run through the `pbimig` CLI, graded by `pipeline_grader`),
 preflight, field check, synthetic queries, real-mode emulation, reconcile on rule-translated queries, generated app runs.
 L1: DAX accuracy 100 (all 15 cases by rules), must-block 100,

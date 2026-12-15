@@ -1,9 +1,10 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages,
+Implemented: run (drives all the others), inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages,
 cutover, reconcile, deploy, metrics, state.
-Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event.
+Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event
+(except `run`: the commands it calls record themselves).
 """
 
 import argparse
@@ -14,6 +15,7 @@ from pathlib import Path
 from pbimig import trace
 
 log = logging.getLogger("pbimig")
+RUN_EXIT_CODES = {"done": 0, "escalated": 1, "needs_agent": 3}
 NOT_BUILT: list[str] = []  # subcommands listed in runtime/CLAUDE.md but not built yet
 
 
@@ -21,6 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="pbimig")
     sub = parser.add_subparsers(dest="command", required=True)
+    p_run = sub.add_parser("run", help="the whole migration: every phase in order, pausing for AI steps")
+    p_run.add_argument("--folder", type=Path, default=Path("."))
     p_inv = sub.add_parser("inventory", help="scan report folders: flags + complexity score per report")
     p_inv.add_argument("--root", type=Path, default=Path("input/pbip"), help="folder with one or many reports")
     p_inv.add_argument("--out", type=Path, default=Path("logs"), help="where inventory.json/.csv/.md go")
@@ -65,6 +69,9 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name, help="not built yet")
     argv = sys.argv[1:] if argv is None else argv
     args = parser.parse_args(argv)
+    if args.command == "run":
+        from pbimig.run import run_pipeline
+        return RUN_EXIT_CODES[run_pipeline(args.folder)["status"]]
     folder = command_folder(args)
     before = trace.snapshot(folder)
     code = run_command(args)

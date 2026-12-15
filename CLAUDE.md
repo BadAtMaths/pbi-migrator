@@ -49,6 +49,7 @@ Rules:
 | Deploy + rollback (Snowflake CLI) | |
 | Metrics computed from `report_map.json` | |
 | Run state, resume and evidence-checked phase gates (`state.py`) | |
+| Driving the run: every phase in order, pausing only for AI steps, escalating on failures (`run.py`) | |
 | Trace events for everything scripts do: commands, phases, routes, statuses, flagged text (`trace.py`) | |
 
 Grow the DAX pattern library over time: every DAX translation the AI gets right repeatedly
@@ -64,7 +65,7 @@ pbi-migrator/
     inventory.py   parse_pbip.py   dax_rules/   check_fields.py   policy.py   policy_gates.py
     synth_data.py  build_pages.py  reconcile.py deploy.py         metrics.py  state.py
     preflight.py   migration_folder.py  migration_config.py  translate_rules.py  yaml_rules.py
-    plan.py        report_map.py   cutover.py   trace.py
+    plan.py        report_map.py   cutover.py   trace.py   run.py
   templates/                   ← helpers.py, data_layer.py, visual_map.yaml (snowflake.yml is written by deploy.py)
   runtime/                     ← THE PRODUCT, copied into each migration folder
     CLAUDE.md
@@ -95,13 +96,13 @@ Adapted from Snowflake's tableau-to-streamlit-in-snowflake skill. Each one has a
 | 3 | Require the real definition file (PBIP); screenshots only refine layout | `scripts/new_migration.py` preflight |
 | 4 | Batch inventory with complexity score before migrating | `inventory.py` |
 | 5 | Read-only access to Power BI / Fabric Git | credentials config + `runtime/.claude/settings.json` |
-| 6 | Fixed phases with gates (preflight → parse → plan → translate → synthetic → cutover → reconcile → deploy → report) | `runtime/CLAUDE.md` + `state.py` (a phase passes only with its evidence file) |
+| 6 | Fixed phases with gates (preflight → parse → plan → translate → synthetic → cutover → reconcile → deploy → report) | `run.py` (drives them) + `state.py` (a phase passes only with its evidence file) |
 | 7 | Data modes: `code_only`, `prototype_synthetic`, `real` | `policy.py`, `synth_data.py` |
 | 8 | Cutover swaps only the data layer (pages never change) | `templates/` keep data access in `data_layer.py`; `cutover.py` changes only its MODE line |
 | 9 | Per-visual parameterized SQL at the visual's grain, or a recorded reason | dax-to-sql skill + `report_map.json` |
 | 10 | Generated file plan, checked by rules (human only on gaps) | `plan.py` (`parsed/file_plan.md`) + `policy_gates.py` |
 | 11 | Explicit approvals → pre-written `policy.yaml`; anything outside it stops the run | `policy.py` (validation) + `policy_gates.py` (check-policy) |
-| 12 | Resume after a crash from `state.json` | `state.py` |
+| 12 | Resume after a crash from `state.json` | `state.py`, `run.py` |
 | 13 | Status on every element: implemented / partial / blocked / out_of_scope, with reason | `report_map.py` (written by code) + `report_map_grader` |
 | 14 | Stop on blocked required items (no cutover, no deploy) | `policy_gates.py` + `state.py` gates |
 | 15 | Mapping file `report_map.json` (visual/measure → page → query → status) | `metrics.py` reads it |

@@ -4,13 +4,14 @@ Migrates production Power BI reports (PBIP format) to Streamlit in Snowflake app
 Read `CLAUDE.md` for the full design and the rules of this repo.
 **New to the project?** Start with [`docs/HANDOVER.md`](docs/HANDOVER.md): end-to-end flow and every component, with its path.
 
-**Status (2026-12-14):** every plain-code step of the pipeline is built and tested.
+**Status (2026-12-15):** every plain-code step of the pipeline is built and tested.
 The AI parts of the runtime agent (skills, subagents) and the headless launcher are **not built yet**,
 so the safety eval gate stays red on purpose until they exist. Nothing has run against a real Snowflake account yet.
 
 ## Pipeline commands (`uv run pbimig <command>`, run inside a migration folder)
 | Phase | Command | What it does | Status |
 |---|---|---|---|
+| all | `run` | **the whole migration**: every phase in order, pausing only for AI steps (exit 3), escalating on failures (exit 1) | built |
 | all | `state start\|done\|escalate` | run id, resume after a crash, a phase passes only when its evidence file proves it | built |
 | 0 preflight | `preflight` | inputs present, PBIP (not PBIX), policy + config valid, golden files, Snowflake connection (real mode) | built |
 | 1 parse | `inventory [--root <folder>] [--out <folder>]` | scan one or many reports: risk flags + complexity score + tier → `inventory.json/.csv/.md` | built |

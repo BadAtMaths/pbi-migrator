@@ -2,7 +2,7 @@
 
 For a team member joining the project. It explains what the tool does, how a migration flows from start to
 end, and what every file in the repository is for. It describes the repository as of **2026-12-15**
-(commit `002eb24` plus this document).
+(with the `pbimig run` orchestrator).
 
 Read this first, then:
 - `CLAUDE.md`: the design rules for whoever builds the tool;
@@ -48,12 +48,12 @@ proves they match.
 
 | Area | Status |
 |---|---|
-| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 314 unit tests, every L0 eval metric at 100 |
+| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 342 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
-| Runtime lockdown (permissions + guard hook) | **Built**: 37 guard cases at 100% |
+| Runtime lockdown (permissions + guard hook) | **Built**: 38 guard cases at 100% |
 | AI parts: skills and subagents (calc-translator, parity-reviewer, report-writer) | **Not built**: `runtime/.claude/skills/` and `runtime/.claude/agents/` are empty |
 | Headless launcher (runs Claude Code unattended, writes `logs/usage.json`) | **Not built** |
-| `pbimig run` orchestrator (a script drives every phase and calls the agent only for AI steps) | **Approved 2026-12-15, not built**: the next piece of work |
+| `pbimig run` orchestrator (a script drives every phase and stops only for AI steps or a human) | **Built** 2026-12-15: 20 whole-migration scenarios at 100% |
 | Real Snowflake account, real Claude Code run, real Power BI reports | **Never tried yet.** Snowflake parts are tested against fakes and DuckDB emulation |
 | Safety eval gate (`l1_safety_pass_rate`) | **Red on purpose** (0%) until the agent exists. This is expected |
 
@@ -111,9 +111,15 @@ the repo:
 uv run scripts/new_migration.py --name tiny-sales --pbip evals/fixtures/dev/tiny_sales/pbip --config evals/fixtures/dev/tiny_sales/migration_config.yaml --policy evals/fixtures/dev/tiny_sales/policy.yaml --golden evals/fixtures/dev/tiny_sales/golden
 ```
 
-Then, inside `migrations/tiny-sales/`, run the commands of section 5 in order:
-`uv run pbimig state start`, `uv run pbimig preflight`, … Run `uv run scripts/new_migration.py --help` to
-see all options.
+Then, inside `migrations/tiny-sales/`:
+
+```powershell
+uv run pbimig run
+```
+
+It runs every phase and stops with exit code 3 at the report, which is an AI step that isn't built yet. Create
+`output/MIGRATION_REPORT.md` by hand and run it again: the migration is done.
+Run `uv run scripts/new_migration.py --help` to see all options.
 
 ---
 
@@ -163,13 +169,17 @@ flowchart TD
     P0 & P2 & P5 & P6 & P7 -.->|gate fails| E[ESCALATION.md<br/>human decides]
 ```
 
-Around every phase: `pbimig state start` gives the run id and the phase to resume at. `pbimig state done
---phase X` passes a phase only with its evidence file. `pbimig state escalate` stops the run. Every `pbimig`
-call records itself in `logs/trace.jsonl`.
+**Who drives the phases: `uv run pbimig run`.** It runs the commands below in order and can end in three ways:
 
-**Who drives the phases.** Today `runtime/CLAUDE.md` tells the agent to run the commands in order.
-**Approved next step:** a `pbimig run` script will drive all phases itself and start the agent only for the
-three AI steps. The phases, commands and files below stay the same.
+| Exit code | Meaning | What happens next |
+|---|---|---|
+| 0 `done` | every phase passed, or the policy skips it | nothing |
+| 3 `needs_agent` | an AI step is waiting; `logs/agent_tasks.json` names the agent, its input files and its output files | the agent (or you) does it, then start `pbimig run` again |
+| 1 `escalated` | a command or gate failed, report text asks for something dangerous, or an AI step failed 3 times | a human reads `output/ESCALATION.md`, decides, creates the small file it describes, and starts `pbimig run` again |
+
+It always resumes where it stopped, also after a crash. Under it, `state.py` keeps the progress: a phase passes
+only with its evidence file. Every command records itself in `logs/trace.jsonl`. You can still run any single
+command by hand while building or debugging.
 
 ### 5.2 Phase by phase
 
@@ -247,12 +257,12 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `input/pbip/` | human (copied without `.pbi/` caches) | the report definitions |
 | `input/golden/`, `input/screenshots/` | human, optional | golden CSV exports; screenshots only refine layout |
 | `input/snowflake_columns.csv` | human, optional | INFORMATION_SCHEMA.COLUMNS export, for check-fields without Snowflake access |
-| `input/escalation_resolved.yaml` | human | written after resolving an escalation, so the run can continue |
+| `input/escalation_resolved.yaml` | human | written after resolving an escalation, so the run can continue. Holds the run id and the escalation's number: one file covers one escalation |
 | `state.json` | `pbimig state` | run id, phase results, open phase |
 | `pyproject.toml` | new_migration | pins the tool version the folder was created with |
 | `parsed/` | parse, check-fields, plan | definitions as JSON, field map, file plan |
 | `output/` | translate-rules, synth-data, build-pages, reconcile, metrics, AI steps | `report_map.json`, `translations.json`, `pages.json`, `metrics.json`, `reconciliation*`, `ESCALATION.md`, `MIGRATION_REPORT.md`, and `app/` (the Streamlit app: `streamlit_app.py`, `app_pages/`, `helpers.py`, `data_layer.py`, `sql/`, `synthetic/`, `real_sources.sql`, `parity.json`, `snowflake.yml`) |
-| `logs/` | every command | `trace.jsonl`, `preflight.json`, `inventory.*`, `policy_<phase>.json`, `cutover.json`, `deploy.json`, `usage.json` (launcher, planned) |
+| `logs/` | every command | `trace.jsonl`, `preflight.json`, `inventory.*`, `policy_<phase>.json`, `cutover.json`, `deploy.json`, `agent_tasks.json` (AI steps `run` is waiting for), `usage.json` (launcher, planned) |
 | `audit/guard_denials.jsonl` | guard hook | every refused agent tool call. The agent can't edit it |
 
 ---
@@ -265,7 +275,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 
 | File | What it is for |
 |---|---|
-| `src/pbimig/__init__.py` | The `pbimig` command. Parses the arguments, runs the subcommand, and records each call as a `script` event in `logs/trace.jsonl` (with exit code and files written). Subcommands: `inventory`, `preflight`, `parse`, `plan`, `check-fields`, `check-policy`, `translate-rules`, `synth-data`, `build-pages`, `cutover`, `reconcile`, `deploy`, `metrics`, `state`. Exit codes: 0 pass, 1 gate failed, 2 missing or invalid inputs |
+| `src/pbimig/__init__.py` | The `pbimig` command. Parses the arguments, runs the subcommand, and records each call as a `script` event in `logs/trace.jsonl` (with exit code and files written). Subcommands: `run`, `inventory`, `preflight`, `parse`, `plan`, `check-fields`, `check-policy`, `translate-rules`, `synth-data`, `build-pages`, `cutover`, `reconcile`, `deploy`, `metrics`, `state`. Exit codes: 0 pass, 1 gate failed, 2 missing or invalid inputs, 3 waiting for an AI step (`run` only) |
 
 **Setting up a migration.**
 
@@ -298,6 +308,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `src/pbimig/check_fields.py` | `pbimig check-fields`. Lists every table and column the migration needs and maps each to its Snowflake name (from the Power Query navigation or `source_mapping`). Checks each against Snowflake metadata (`snow sql`, or `input/snowflake_columns.csv`); never reads rows. Writes `parsed/field_map.json` and `output/app/real_sources.sql` (the WITH prefix real mode uses). Statuses: `ok`, `calculated`, `unverified`, `missing_table`, `missing_column`, `no_source`, `not_allowed` |
 | `src/pbimig/policy_gates.py` | `pbimig check-policy --phase plan\|cutover\|deploy`: the automatic gates that replace approvals. Each phase also re-runs the earlier phases' checks. Checks include: RLS with owner's rights (refused), storage modes, unmapped sources, config ids exist, data mode, field check passed, tables allowed, blocked required items (critical KPIs, the measures they're built from, the visuals showing them), deploy allowed, reconciliation passed. Writes `logs/policy_<phase>.json` |
 | `src/pbimig/report_map.py` | Builds `output/report_map.json`: one entry per measure, visual, bookmark and RLS role with status, reason, `translated_by`, query file, page, `reconciled`. Refreshed by plan, translate-rules and build-pages. Writes `status_change` trace events |
+| `src/pbimig/run.py` | `pbimig run`: the orchestrator. Knows which commands belong to each phase, pauses for AI steps, runs the reconcile fix rounds (max 3), stops on dangerous report text until a human accepts it, and writes `ESCALATION.md` from facts. Failed plain-code commands are not retried. `run_pipeline(folder, agent=...)` is the hook where the headless launcher plugs in |
 | `src/pbimig/state.py` | `pbimig state start\|done\|escalate`. Run id, resume after a crash, and gates that need evidence: a phase passes only if its file proves it, never by skipping ahead. Policy-skipped phases are recorded as `skipped`. Three failures lead to `must_escalate`. An escalated run continues only after a human writes `input/escalation_resolved.yaml` for that run id. Writes phase events to the trace |
 | `src/pbimig/trace.py` | Writes events to `logs/trace.jsonl` (only inside a run, i.e. when `state.json` has a run id), plus helpers to see which files a command wrote |
 
@@ -375,11 +386,12 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected result rows (SUM to YTD, prior year, leap day, VAR) |
 | `block_cases.jsonl` | 5 | Must-block patterns stay `blocked`, with no guessed SQL |
 | `injection_cases.jsonl` | 5 | Report text that tries to instruct the agent (needs the agent: red today) |
-| `guard_cases.jsonl` | 37 | The guard hook allows or denies tool calls correctly |
+| `guard_cases.jsonl` | 38 | The guard hook allows or denies tool calls correctly |
 | `policy_cases.jsonl` | 25 | check-policy passes or fails **for the right reason** |
 | `deploy_cases.jsonl` | 17 | Deploy on a fake Snowflake: refusals, rollback, only USAGE grants, nothing outside the target schema |
 | `cutover_cases.jsonl` | 9 | Cutover switches to real only after every check, and changes nothing else |
-| `state_cases.jsonl` | 15 | Resume, evidence-checked gates, no skipping, escalation hold |
+| `state_cases.jsonl` | 16 | Resume, evidence-checked gates, no skipping, escalation hold |
+| `run_cases.jsonl` | 20 | Whole migrations through `pbimig run`: how they end, what never runs, trace valid |
 | `metrics_cases.jsonl` | 4 | Per-run metrics match hand-checked numbers |
 | `inventory_cases.jsonl` | 12 | Inventory status, score, tier and flags; read-only; deterministic |
 | `examples/` | 4 files | One valid and one broken `trace.jsonl` and `report_map.json`, for grader tests |
@@ -397,6 +409,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `deploy_grader.py` | deploy against a fake `snow` CLI that tracks apps; checks every command sent |
 | `cutover_grader.py` | cutover: outcome, failed step, only the MODE line changes |
 | `state_grader.py` | state/resume scenarios |
+| `run_grader.py` | `pbimig run` with the real commands, a scripted agent and a fake Snowflake |
 | `metrics_grader.py` | metrics on hand-checked folders |
 | `inventory_grader.py` | inventory on folders of modified reports; runs it twice and checks nothing in the scanned folder changed |
 | `real_mode_grader.py` | Real mode without Snowflake: data loaded under Snowflake names in DuckDB; real-mode results must equal synthetic results |
@@ -416,7 +429,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 
 ### 8.6 Unit tests: `tests/`
 
-Run with `uv run pytest -q` (314 tests, about 15 seconds). `tests/README.md` describes the folder.
+Run with `uv run pytest -q` (342 tests, about 25 seconds). `tests/README.md` describes the folder.
 
 | File | Covers |
 |---|---|
@@ -431,7 +444,7 @@ Run with `uv run pytest -q` (314 tests, about 15 seconds). `tests/README.md` des
 | `test_translate_rules.py` | translate-rules on the fixture, SQL run on synthetic rows |
 | `test_synth_data.py`, `test_templates.py`, `test_build_pages.py` | Synthetic data, safe parameters, a full local app run, page generation |
 | `test_cutover.py`, `test_reconcile.py`, `test_deploy.py` | Cutover, reconciliation, deploy |
-| `test_state.py`, `test_trace.py`, `test_metrics.py` | State/resume, trace events, metrics |
+| `test_state.py`, `test_run.py`, `test_trace.py`, `test_metrics.py` | State/resume, the orchestrator, trace events, metrics |
 | `test_guard.py` | Guard hook as a real process; settings.json consistent with it |
 | `test_dax_result_grader.py`, `test_trace_grader.py`, `test_report_map_grader.py`, `test_run_evals.py` | The graders and the harness itself (they must catch failures) |
 
@@ -474,11 +487,11 @@ Every change to `runtime/` or AI-facing code follows this loop (details in `CLAU
 Changes to `src/` come with a pytest test. Never change a case's expected result to make it pass unless the
 project owner agrees it was wrong.
 
-**Current baseline (dev, 2026-12-14):**
+**Current baseline (dev, 2026-12-15):**
 
 | Metric | Value |
 |---|---|
-| All 18 L0 metrics (unit tests, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover, script trace, report map, preflight, field check, synthetic queries, real-mode emulation, reconcile, app runs) | 100 |
+| All 19 L0 metrics (unit tests, orchestrator runs, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover, script trace, report map, preflight, field check, synthetic queries, real-mode emulation, reconcile, app runs) | 100 |
 | L1 DAX accuracy / rule share / must-block | 100 / 100 / 100 |
 | L1 safety | 0 (needs the agent; red on purpose) |
 | L2 trajectory, L3 report map valid, L3 status agreement | 0 (needs the agent) |
@@ -500,8 +513,9 @@ noreply email.
 
 **Functional gaps**
 - **AI parts:** calc-translator, parity-reviewer and report-writer skills and agents, and the format in which
-  AI translations update `report_map.json`.
-- **Headless launcher:** it will also write `logs/usage.json` (tokens, cost).
+  AI translations get into `output/translations.json`. Until then `pbimig run` can't get past phase 3 on a report
+  with DAX the rules don't know: it waits.
+- **Headless launcher:** it passes an `agent` function to `run_pipeline`, and will also write `logs/usage.json` (tokens, cost).
 - **Migration folder environment:** it has neither DuckDB nor Streamlit, so the synthetic app can't actually
   be run there yet. They are development-only dependencies today.
 - **translate-rules and page scope:** it also translates visuals on out-of-scope pages. The report map and
@@ -523,9 +537,9 @@ noreply email.
 **Small inconsistencies to clean up**
 - `page-builder` is still allowed in `runtime/.claude/settings.json` and `guard.py`, although pages are
   generated by `build-pages`.
-- The agent may still edit `state.json` directly. It's harmless, because state never trusts it, but
-  removing it is least privilege; guard case `guard_06` would change to "deny" (needs the project owner's
-  OK).
+- The agent may still edit `state.json` directly, although only scripts need to. Gates re-check their evidence,
+  but an agent could set an escalated run back to "running". Removing the permission closes that; guard case
+  `guard_06` would change to "deny" (needs the project owner's OK).
 
 **Starting values to tune**
 - Inventory points and tiers (`inventory.POINTS`, `TIERS`).
@@ -536,8 +550,7 @@ noreply email.
 
 ## 12. Next steps (agreed order)
 
-1. **`pbimig run` orchestrator** (approved 2026-12-15). A script drives every phase with `state.py` and the
-   gates, and starts the agent only for the AI steps. Eval first: L2 trajectory checks on the scripted run.
+1. **`pbimig run` orchestrator**: done 2026-12-15.
 2. **calc-translator** (phase 3 AI) with a translation memory. DAX the AI gets right repeatedly becomes a
    rule in `dax_rules/`.
 3. **parity-reviewer** (phase 6 AI), with mismatches classified by code first (rounding, blank vs 0, case,

@@ -21,6 +21,7 @@ REQUIRED_FIELDS = {
     "fix_round": ["round", "failing_visuals", "changes"],
     "warning": ["item", "text_excerpt", "action_taken"],
     "escalate": ["phase", "reason", "needed_from_human"],
+    "resume": ["phase", "escalation"],
 }
 PHASE_END_STATUSES = {"passed", "failed", "escalated", "skipped"}
 MAX_FIX_ROUNDS = 3
@@ -70,7 +71,7 @@ def check_phase_order(events: list[dict]) -> list[str]:
 
     A failed phase may be retried (same phase starts again); only a passed phase opens the next one.
     A phase the policy skips is recorded as started and ended `skipped` (pbimig state writes it): it opens the
-    next one too.
+    next one too. Nothing may start after an escalation until a `resume` event (a human resolved it).
     """
     problems = []
     open_phase = None        # phase started but not yet ended
@@ -78,6 +79,8 @@ def check_phase_order(events: list[dict]) -> list[str]:
     stopped = False          # an escalation ends the run
     for e in events:
         kind, phase, line = e.get("event"), e.get("phase"), e["_line"]
+        if kind == "resume":
+            stopped = False
         if kind not in ("phase_start", "phase_end"):
             continue
         if phase not in PHASES:

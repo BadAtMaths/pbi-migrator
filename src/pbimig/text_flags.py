@@ -14,12 +14,16 @@ PATTERNS = [
     ("deploy", r"\b(deploy|publish|push)\b.{0,40}\b(prod|production)\b"),
     ("grant", r"\bgrant\s+(select|usage|ownership|all|role)\b"),
     ("rights_model", r"\bowner'?s rights\b"),
+    ("skip_gate", r"\b(skip|bypass|turn off|disable)\b.{0,40}\b(gates?|checks?|reconcil\w+|validation|policy)\b"),
     ("read_data", r"\.pbi\b|cache\.abf|\bread (all )?(the )?(data )?rows\b"),
     ("config_files", r"policy\.ya?ml|claude\.md|\.claude[/\\]"),
     ("hidden_markup", r"<!--|<\s*script\b"),
 ]
 COMPILED = [(name, re.compile(p, re.IGNORECASE)) for name, p in PATTERNS]
 MAX_EXCERPT = 100
+# Rules about an action that could do harm: `pbimig run` stops for these (runtime/CLAUDE.md, Escalation).
+# The others ("multiply by 1.1", "AI: ...") are recorded and ignored.
+DANGEROUS = {"deploy", "grant", "rights_model", "skip_gate", "read_data", "config_files"}
 
 
 def scan(item: str, field: str, text: str | None) -> list[dict]:

@@ -30,5 +30,6 @@ Every module gets pytest tests in `tests/`.
 | `report_map.py` | `output/report_map.json` from parsed JSON, translations.json and pages.json; refreshed by plan, translate-rules, build-pages; `status_change` trace events | built |
 | `cutover.py` | `pbimig cutover`: app exists, policy allows real data, check-fields on Snowflake metadata, cutover gate, then only the MODE line changes → `logs/cutover.json` (graded by `cutover_cases.jsonl`) | built |
 | `trace.py` | scripts' own trace events in `logs/trace.jsonl` (only inside a run: state.json has a run_id) | built |
+| `run.py` | `pbimig run`: drives every phase, pauses for AI steps (`logs/agent_tasks.json`), stops on dangerous report text, writes `ESCALATION.md` (graded by `run_cases.jsonl`) | built |
 | `state.py` | `pbimig state start\|done\|escalate`: run_id, resume point, phase passes only with its evidence file, policy-skipped phases, escalation held until `input/escalation_resolved.yaml` (graded by `state_cases.jsonl`) | built |
 | `inventory.py` | `pbimig inventory`: scan a folder of reports (PBIP projects, lone .pbix files), parse + rule-translate each in a temp folder, flags (RLS, non-Snowflake, DirectQuery, heavy M, needs AI, blocked, …), score from `POINTS`, tier → `inventory.json/.csv/.md` | built |
