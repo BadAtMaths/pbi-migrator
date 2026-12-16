@@ -48,7 +48,7 @@ proves they match.
 
 | Area | Status |
 |---|---|
-| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 428 unit tests, every L0 eval metric at 100 |
+| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 429 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
 | Runtime lockdown (permissions + guard hook) | **Built**: 38 guard cases at 100% |
 | Checks around the AI translator: request format, answer format, `merge-translations` | **Built** 2026-12-16: 35 merge cases at 100%. 11 DAX cases only an AI can translate are ready to measure it |
@@ -440,7 +440,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 
 ### 8.6 Unit tests: `tests/`
 
-Run with `uv run pytest -q` (428 tests, about 30 seconds). `tests/README.md` describes the folder.
+Run with `uv run pytest -q` (429 tests, about 30 seconds). `tests/README.md` describes the folder.
 
 | File | Covers |
 |---|---|
@@ -453,6 +453,7 @@ Run with `uv run pytest -q` (428 tests, about 30 seconds). `tests/README.md` des
 | `test_dax_rules.py`, `test_dax_time_intel.py` | The rule library, with every query run on tiny tables |
 | `test_dax_cases_valid.py` | Each dataset case's expected SQL really gives its expected rows |
 | `test_translate_rules.py` | translate-rules on the fixture, SQL run on synthetic rows |
+| `test_dependencies.py` | Every package the tool imports is a normal dependency, so migration folders get it |
 | `test_ai_check.py`, `test_merge_translations.py` | Hostile and normal SQL, the AI-only DAX cases, merging, crashes, missing DuckDB |
 | `test_synth_data.py`, `test_templates.py`, `test_build_pages.py` | Synthetic data, safe parameters, a full local app run, page generation |
 | `test_cutover.py`, `test_reconcile.py`, `test_deploy.py` | Cutover, reconciliation, deploy |
@@ -529,9 +530,8 @@ noreply email.
 - **SQL edited directly:** parity-reviewer fixes do not go through `ai_check` yet, and the agent may still write to
   `output/app/sql/` and `output/translations.json`. Both should be closed.
 - **Headless launcher:** it passes an `agent` function to `run_pipeline`, and will also write `logs/usage.json` (tokens, cost).
-- **Migration folder environment:** it has neither DuckDB nor Streamlit, so the synthetic app can't actually
-  be run there yet, and `merge-translations` refuses every AI answer (the run escalates before asking the AI).
-  They are development-only dependencies today; DuckDB should become a normal one.
+- **Migration folder environment:** it has DuckDB (a normal dependency since 2026-12-16) but not Streamlit, so the
+  synthetic app can't be started there yet. Streamlit is a development-only dependency today.
 - **translate-rules and page scope:** it also translates visuals on out-of-scope pages. The report map and
   build-pages do respect scope.
 - **Slicers:** "between" range slicers, synced slicers, default selections and slicers filtering each other

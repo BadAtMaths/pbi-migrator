@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Migrates Power BI reports (PBIP) to Streamlit in Snowflake apps."
 requires-python = ">=3.11"
 dependencies = [
+    "duckdb>=2.0.1",
     "pyyaml>=6.0.4",
 ]
 
@@ -17,7 +18,6 @@ build-backend = "uv_build"
 [dependency-groups]
 # Tools for development and evals only; never needed in production.
 dev = [
-    "duckdb>=2.0.1",
     "pytest>=9.2.0",
     "streamlit>=1.53.1",
 ]

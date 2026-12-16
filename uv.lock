@@ -709,22 +709,24 @@ name = "pbimig"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "duckdb" },
     { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "duckdb" },
     { name = "pytest" },
     { name = "streamlit" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = ">=6.0.4" }]
+requires-dist = [
+    { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "duckdb", specifier = ">=2.0.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "streamlit", specifier = ">=1.53.1" },
 ]

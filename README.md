@@ -51,5 +51,5 @@ uv run scripts/new_migration.py --name my-report --pbip <pbip folder> --config <
 ```
 
 ## Requirements
-Windows or Linux, Python 3.12 via `uv`. Dependencies: `pyyaml`; dev only: `pytest`, `duckdb`, `streamlit`.
+Windows or Linux, Python 3.12 via `uv`. Dependencies: `pyyaml`, `duckdb`; dev only: `pytest`, `streamlit`.
 Real mode and deploy also need the Snowflake CLI (`snow`) with key-pair auth in `~/.snowflake/connections.toml`.
