@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: run (drives all the others), inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, synth-data, build-pages,
+Implemented: run (drives all the others), inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, merge-translations, synth-data, build-pages,
 cutover, reconcile, deploy, metrics, state.
 Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event
 (except `run`: the commands it calls record themselves).
@@ -36,6 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     p_rules = sub.add_parser("translate-rules", help="parsed/*.json -> SQL per visual with the DAX rule library")
     p_rules.add_argument("--parsed", type=Path, default=Path("parsed"))
     p_rules.add_argument("--out", type=Path, default=Path("output"))
+    p_merge = sub.add_parser("merge-translations", help="check the AI translator's answers, add the good ones to the app")
+    p_merge.add_argument("--folder", type=Path, default=Path("."))
     p_plan = sub.add_parser("plan", help="phase 2: check-fields + plan gate + report_map.json + file_plan.md")
     p_plan.add_argument("--folder", type=Path, default=Path("."))
     p_cut = sub.add_parser("cutover", help="phase 5: real field check + cutover gate, then MODE = real")
@@ -139,6 +141,14 @@ def run_command(args) -> int:
             log.error("%s: %s", args.command, exc)
             return 2
         return 0 if outcome["passed"] else 1
+    if args.command == "merge-translations":
+        from pbimig.merge_translations import run_merge
+        from pbimig.yaml_rules import InputError
+        try:
+            return 0 if run_merge(args.folder)["passed"] else 1
+        except InputError as exc:
+            log.error("merge-translations: %s", exc)
+            return 2
     if args.command == "metrics":
         from pbimig.metrics import run_metrics
         run_metrics(args.folder)

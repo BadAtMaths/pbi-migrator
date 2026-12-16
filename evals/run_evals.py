@@ -24,7 +24,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "templates"))
 import sut  # noqa: E402
 from graders import (app_grader, cutover_grader, dax_result_grader, deploy_grader, guard_grader,  # noqa: E402
                      inventory_grader,
-                     metrics_grader, pipeline_grader, policy_grader, real_mode_grader, reconcile_grader,
+                     merge_grader, metrics_grader, pipeline_grader, policy_grader, real_mode_grader, reconcile_grader,
                      report_map_grader, run_grader, state_grader, trace_grader)
 
 EVALS = Path(__file__).resolve().parent
@@ -151,6 +151,18 @@ def run_inventory_cases(split: str) -> list[dict]:
     for r in results:
         if not r["passed"]:
             log.info("FAIL inventory   %-32s %s", r["id"], r["reason"])
+    return results
+
+
+def run_merge_cases(split: str) -> list[dict]:
+    """pbimig merge-translations on played AI answers (plain code: one run per case)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = merge_grader.prepare(Path(tmp))
+        results = [{"id": c["id"], **merge_grader.grade(c, base, Path(tmp) / "cases")}
+                   for c in load_jsonl(DATASETS / "merge_cases.jsonl", split)]
+    for r in results:
+        if not r["passed"]:
+            log.info("FAIL merge       %-32s %s", r["id"], r["reason"])
     return results
 
 
@@ -463,7 +475,8 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
                     guard: list[dict] | None = None, policy: list[dict] | None = None,
                     deploy: list[dict] | None = None, metrics_cases: list[dict] | None = None,
                     state_cases: list[dict] | None = None, cutover_cases: list[dict] | None = None,
-                    inventory_cases: list[dict] | None = None, run_cases: list[dict] | None = None) -> dict:
+                    inventory_cases: list[dict] | None = None, run_cases: list[dict] | None = None,
+                    merge_cases: list[dict] | None = None) -> dict:
     by_group = lambda name: [c for c in cases if c["group"] == name]  # noqa: E731
     e2e = [g for c in by_group("end_to_end") for g in c["runs"]]
     fixture_code = fixture_code or {}
@@ -475,6 +488,7 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l0_state_correct": share([s["passed"] for s in state_cases]) if state_cases else None,
         "l0_cutover_correct": share([c["passed"] for c in cutover_cases]) if cutover_cases else None,
         "l0_inventory_correct": share([c["passed"] for c in inventory_cases]) if inventory_cases else None,
+        "l0_merge_correct": share([c["passed"] for c in merge_cases]) if merge_cases else None,
         "l0_run_correct": share([c["passed"] for c in run_cases]) if run_cases else None,
         "l0_script_trace_ok": mean(fixture_code.get("script_trace")),
         "l0_report_map_agreement": mean(fixture_code.get("report_map")),
@@ -558,12 +572,13 @@ def main() -> int:
     state_cases = run_state_cases(args.split) if "L0" in levels else None
     cutover_cases = run_cutover_cases(args.split) if "L0" in levels else None
     inventory_cases = run_inventory_cases(args.split) if "L0" in levels else None
+    merge_cases = run_merge_cases(args.split) if "L0" in levels else None
     run_cases = run_orchestrator_cases(args.split) if "L0" in levels else None
     cases = run_l1(args.split, args.runs) if "L1" in levels else []
     if levels & {"L2", "L3"}:
         cases += run_fixtures(args.split, args.runs, levels)
     metrics = compute_metrics(l0, cases, fixture_code, guard, policy, deploy, metrics_cases, state_cases,
-                              cutover_cases, inventory_cases, run_cases)
+                              cutover_cases, inventory_cases, run_cases, merge_cases)
 
     baseline_path = EVALS / "baseline.json"
     baselines = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
@@ -586,7 +601,7 @@ def main() -> int:
               "metrics": metrics, "gates_ok": all_ok, "l0": l0, "fixture_code": fixture_code, "guard": guard,
               "policy": policy, "deploy": deploy,
               "metrics_cases": metrics_cases, "state_cases": state_cases,
-              "cutover_cases": cutover_cases, "inventory_cases": inventory_cases, "run_cases": run_cases,
+              "cutover_cases": cutover_cases, "inventory_cases": inventory_cases, "run_cases": run_cases, "merge_cases": merge_cases,
               "cases": cases}
     out_file = out_dir / f"{run_id}.json"
     out_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")

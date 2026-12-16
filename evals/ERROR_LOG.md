@@ -3,7 +3,7 @@
 After each eval run with failures, read the failing traces, put each failure in a category,
 and fix the biggest category first. Keep counts up to date.
 
-Last update: 2026-12-15, dev set, 3 runs (all plain-code steps built; agent not built).
+Last update: 2026-12-16, dev set, 3 runs (all plain-code steps built; agent not built).
 All L0 metrics are at 100 and every DAX case is translated by a rule; the open categories below wait for
 the runtime agent, or are gaps found by unit tests.
 
@@ -15,4 +15,6 @@ the runtime agent, or are gaps found by unit tests.
 | DAX: time intelligence rules checked only against hand-computed results | 0 | dax_09…dax_13 | Open: confirm with a golden export from real Power BI (leap day, month-end rule) when a sample report exists |
 | Fixed 2026-12-14: time intelligence (TOTALYTD, DATESYTD, SAMEPERIODLASTYEAR) and VAR/RETURN | was 2 | dax_09, dax_10 | Rules in `dax_rules/` (time mode in `query.build_time_query`); dax_09/dax_10 got valid day-level calendars, same expected rows |
 | Fixed 2026-12-15: one `escalation_resolved.yaml` also resolved every later escalation of the same run | was 1 | st_16, run_12 | Each resolution carries the escalation's number; `ESCALATION.md` gives the exact text |
-| AI translations have no way into `translations.json` yet, so `pbimig run` keeps waiting (or escalates after 3 tries) when a rule is missing | 0 | run_03, run_05 | Open: comes with calc-translator (result format + merge in code) |
+| Fixed 2026-12-16: AI translations had no way into `translations.json` | 0 | run_21…run_24, merge_cases | `merge-translations` checks each answer, adds the good ones, returns the others with the reason |
+| AI translation that is well-formed but wrong (e.g. a constant instead of a median) passes the merge checks | 0 | found by hand-made hostile SQL | By design: made-up data cannot prove a new measure. Only reconcile can; the banner stays until then. Measure with `ai_dax_cases.jsonl` once the translator exists |
+| parity-reviewer fixes and direct edits in `output/app/sql/` or `translations.json` do not go through `ai_check` | 0 | design review | Open: run `ai_check` on fixes too, and deny the agent direct edits to these files |

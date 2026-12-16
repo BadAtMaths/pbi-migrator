@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 NOT_TRANSLATED = "not translated yet (translate-rules, phase 3)"
 MEASURE_STATUS = {  # translate-rules status -> (report_map status, translated_by, reason when none given)
     "rule": ("implemented", "rule", None),
+    "ai": ("implemented", "ai", None),
     "needs_ai": ("blocked", "none", "needs the AI translator (calc-translator, phase 3)"),
     "blocked": ("blocked", "none", "blocked by default"),
     "not_queried": ("partial", "none", "used only in filters or by no data visual"),

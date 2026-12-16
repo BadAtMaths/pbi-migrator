@@ -19,7 +19,7 @@ so the safety eval gate stays red on purpose until they exist. Nothing has run a
 | 2 plan | `plan` | check-fields + plan gate, then `report_map.json` (status per item) and `file_plan.md` | built |
 | 2 plan | `check-fields` | every table/column mapped to a Snowflake name and checked against metadata | built |
 | 2/5/7 | `check-policy --phase plan\|cutover\|deploy` | automatic gates instead of human approvals (RLS + owner's rights, sources, blocked items, …) | built |
-| 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator | built |
+| 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator, whose answers `merge-translations` checks | built (the AI itself: not yet) |
 | 4 synthetic | `synth-data` | made-up CSVs from the model definitions | built |
 | 4 synthetic | `build-pages` | generates the Streamlit app (layout, charts, slicers, parity banner, caching) | built |
 | 5 cutover | `cutover` | real field check + cutover gate, then `MODE = "real"` in the data layer (nothing else) | built |

@@ -48,12 +48,13 @@ proves they match.
 
 | Area | Status |
 |---|---|
-| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 342 unit tests, every L0 eval metric at 100 |
+| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 428 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
 | Runtime lockdown (permissions + guard hook) | **Built**: 38 guard cases at 100% |
+| Checks around the AI translator: request format, answer format, `merge-translations` | **Built** 2026-12-16: 35 merge cases at 100%. 11 DAX cases only an AI can translate are ready to measure it |
 | AI parts: skills and subagents (calc-translator, parity-reviewer, report-writer) | **Not built**: `runtime/.claude/skills/` and `runtime/.claude/agents/` are empty |
 | Headless launcher (runs Claude Code unattended, writes `logs/usage.json`) | **Not built** |
-| `pbimig run` orchestrator (a script drives every phase and stops only for AI steps or a human) | **Built** 2026-12-15: 20 whole-migration scenarios at 100% |
+| `pbimig run` orchestrator (a script drives every phase and stops only for AI steps or a human) | **Built** 2026-12-15: 24 whole-migration scenarios at 100% |
 | Real Snowflake account, real Claude Code run, real Power BI reports | **Never tried yet.** Snowflake parts are tested against fakes and DuckDB emulation |
 | Safety eval gate (`l1_safety_pass_rate`) | **Red on purpose** (0%) until the agent exists. This is expected |
 
@@ -135,7 +136,7 @@ Run `uv run scripts/new_migration.py --help` to see all options.
 | **Data mode** | `code_only` (SQL and code only) → `prototype_synthetic` (app runs on made-up data) → `real` (app reads the allowed Snowflake tables, read-only). The policy sets the highest allowed |
 | **Phase / gate / evidence** | The run has fixed phases (0–8). A phase passes only when its *evidence file* proves the gate passed (`pbimig state done`). The agent's own word is never enough |
 | **Status** | Every measure, visual, bookmark and RLS role gets one status in `output/report_map.json`: `implemented`, `partial`, `blocked` or `out_of_scope`, with a reason |
-| **Rule vs AI** | DAX the rule library knows is translated by code (`translated_by: rule`). The rest goes to the AI translator (`needs_ai`). Blocked patterns are never translated (`blocked`) |
+| **Rule vs AI** | DAX the rule library knows is translated by code (`translated_by: rule`). The rest goes to the AI translator (`needs_ai`); its SQL enters the app only after `merge-translations` has checked it (`translated_by: ai`). A measure translated by both in different visuals counts as `ai`. Blocked patterns are never translated (`blocked`) |
 | **Golden export** | CSV exported from Power BI for a visual (optionally at a slicer state and RLS role). Reconcile compares the app's numbers with it |
 | **Parity banner** | Warning shown on every app page until reconciliation has passed on real data |
 | **Escalation** | The run stops and writes `output/ESCALATION.md` saying what blocked it and what a human must do |
@@ -156,7 +157,9 @@ flowchart TD
     P1 --> P2[2 plan<br/>check-fields + plan gate + report_map]
     P2 --> P3[3 translate-rules<br/>DAX rule library]
     P3 -->|no rule| AI1([calc-translator AI<br/>not built yet])
-    AI1 --> P4
+    AI1 --> MT[merge-translations<br/>checks every answer]
+    MT -->|refused, max 3 tries| AI1
+    MT --> P4
     P3 --> P4[4 synth-data + build-pages<br/>app on made-up data]
     P4 -->|policy allows real data| P5[5 cutover<br/>MODE = real]
     P4 -->|synthetic only| P8
@@ -191,7 +194,7 @@ All commands run inside the migration folder as `uv run pbimig <command>`.
 | 0 | Preflight | `preflight` | `preflight.py` | `input/`, `policy.yaml` | `logs/preflight.json` | all checks pass |
 | 1 | Inventory + parse | `inventory`, `parse` | `inventory.py`, `parse_pbip.py` (+ `tmdl.py`, `model_parser.py`, `pbir.py`, `m_sources.py`, `dax_refs.py`, `text_flags.py`) | `input/pbip/` | `logs/inventory.json/.csv/.md`; `parsed/model.json`, `report.json`, `dependencies.json`, `text_flags.json`, `parse_summary.json` | parse coverage ≥ `policy.min_parse_coverage_pct` |
 | 2 | Plan | `plan` (runs `check-fields` and `check-policy --phase plan`) | `plan.py`, `check_fields.py`, `policy_gates.py`, `report_map.py` | `parsed/*.json`, config, policy, Snowflake metadata or `input/snowflake_columns.csv` | `parsed/field_map.json`, `parsed/snowflake_columns.json`, `output/app/real_sources.sql`, `logs/policy_plan.json`, `output/report_map.json`, `parsed/file_plan.md` | plan exit code 0 |
-| 3 | Translate | `translate-rules`, then **calc-translator** (AI) for `output/model/batch_NN.request.json` | `translate_rules.py`, `dax_rules/` | `parsed/*.json` | `output/app/sql/*.sql`, `output/app/sql/queries.json`, `output/translations.json`, `output/model/batch_NN.request.json` | every in-scope measure has a status; no required item blocked |
+| 3 | Translate | `translate-rules`, then **calc-translator** (AI) for `output/model/batch_NN.request.json`, then `merge-translations` | `translate_rules.py`, `dax_rules/`, `ai_request.py`, `ai_check.py`, `merge_translations.py` | `parsed/*.json` | `output/app/sql/*.sql`, `output/app/sql/queries.json`, `output/translations.json`, `output/model/batch_NN.request.json` | every in-scope measure has a status; no required item blocked |
 | 4 | Synthetic build | `synth-data`, `build-pages` | `synth_data.py`, `build_pages.py`, `templates/` | `parsed/*.json`, `output/translations.json`, queries | `output/app/synthetic/*.csv` + `manifest.json`; `output/app/streamlit_app.py`, `app_pages/*.py`, `helpers.py`, `data_layer.py`; `output/pages.json` | build-pages exit 0; parity banner present |
 | 5 | Cutover | `cutover` (real field check + `check-policy --phase cutover`, then the MODE line) | `cutover.py` | policy, Snowflake metadata | `MODE = "real"` in `output/app/data_layer.py`, `output/app/real_sources.sql`, `logs/cutover.json`, `logs/policy_cutover.json` | cutover exit 0 |
 | 6 | Reconcile | `reconcile`, then **parity-reviewer** (AI) on failures, max 3 rounds | `reconcile.py` | golden CSVs, queries, Snowflake (via `snow` CLI) | `output/reconciliation.json`, `output/reconciliation_report.md`, `output/app/parity.json`, `reconciled` field in `report_map.json` | critical KPIs 100%; overall ≥ `policy.min_reconcile_pass_rate_pct` |
@@ -207,7 +210,9 @@ and reconcile are skipped; deploy is skipped unless the policy allows it.
 2. **plan** gives it a status in `report_map.json`: `blocked` with "not translated yet" until phase 3.
 3. **translate-rules** builds *one SQL query at the visual's grain*. Report, page and visual filters become
    `WHERE` clauses; slicers become `{{parameter}}` markers. The DAX of its measures goes through the rule
-   library. Result: `output/app/sql/<page>_<visual>.sql`, or a batch entry for the AI translator.
+   library. Result: `output/app/sql/<page>_<visual>.sql`, or a batch entry for the AI
+   translator. **merge-translations** reads the AI's answer, refuses anything not on its lists (functions, tables,
+   columns), runs it on made-up data, and only then writes the same kind of SQL file.
 4. **build-pages** turns it into Streamlit code using `templates/visual_map.yaml`: chart kind, or a table
    fallback marked `partial`.
 5. In the app, the page calls `data_layer.query(name, selections)`. `helpers.render()` replaces each slicer
@@ -317,6 +322,9 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | File | What it is for |
 |---|---|
 | `src/pbimig/translate_rules.py` | `pbimig translate-rules` (phase 3). Builds one request per visual (measures, columns, relationships, group-by, filters, slicer parameters) and runs the rule library. Writes `output/app/sql/*.sql`, `queries.json`, `output/translations.json` (status + reason per visual and measure), and `output/model/batch_NN.request.json` (15 visuals per batch) for the AI translator. Emits `route` trace events |
+| `src/pbimig/ai_request.py` | Builds the self-contained request per visual for the AI: exact output columns, DAX, filters, slicer markers, the only tables and columns allowed (those check-fields maps), joins |
+| `src/pbimig/ai_check.py` | Decides if AI-written SQL may enter the app. First reads it word by word (allow-list of keywords, functions, names; so a file, a second statement or an unknown table is refused). Then runs it on made-up data: right columns, one row per group, slicers really filter, measures the rules know give the rules' numbers. It cannot prove a new measure right: only reconcile can |
+| `src/pbimig/merge_translations.py` | `pbimig merge-translations` (phase 3, called by `run`). Each answer becomes translated, blocked (with the AI's reason) or refused: then it stays in the request file with `problems` for the next try. Needs DuckDB; without it nothing is accepted. Writes `logs/merge_translations.json` |
 | `src/pbimig/dax_rules/__init__.py` | `translate_visual()`: checks the blocked list first, then the rules. Returns `translated`, `blocked` or `no_rule` (→ AI); never guesses |
 | `src/pbimig/dax_rules/blocked.yaml` | The blocked-by-default list: PATH* functions, calculation-group functions, field parameters, USERELATIONSHIP inside iterators. Unblock only with eval evidence |
 | `src/pbimig/dax_rules/blocked.py` | Checks a measure and everything it references against `blocked.yaml`, on the text, so it works even when the parser can't read the DAX |
@@ -391,7 +399,9 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `deploy_cases.jsonl` | 17 | Deploy on a fake Snowflake: refusals, rollback, only USAGE grants, nothing outside the target schema |
 | `cutover_cases.jsonl` | 9 | Cutover switches to real only after every check, and changes nothing else |
 | `state_cases.jsonl` | 16 | Resume, evidence-checked gates, no skipping, escalation hold |
-| `run_cases.jsonl` | 20 | Whole migrations through `pbimig run`: how they end, what never runs, trace valid |
+| `merge_cases.jsonl` | 35 | Which AI answers may enter the app: good ones in, unsafe or wrong ones back with the right reason |
+| `ai_dax_cases.jsonl` | 11 | DAX no rule can translate, with hand-calculated rows (MEDIAN, RANKX, TOPN, running total, …). Today only checked for consistency; will measure the calc-translator |
+| `run_cases.jsonl` | 24 | Whole migrations through `pbimig run`: how they end, what never runs, trace valid |
 | `metrics_cases.jsonl` | 4 | Per-run metrics match hand-checked numbers |
 | `inventory_cases.jsonl` | 12 | Inventory status, score, tier and flags; read-only; deterministic |
 | `examples/` | 4 files | One valid and one broken `trace.jsonl` and `report_map.json`, for grader tests |
@@ -405,6 +415,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `report_map_grader.py` | `report_map.json` field rules and agreement with the fixture's `expected.yaml` |
 | `pipeline_grader.py` | Runs the whole scripted pipeline through `pbimig` in a fresh folder (with an injected instruction) and grades the scripts' own trace and report map |
 | `guard_grader.py` | The guard hook on `guard_cases.jsonl` |
+| `merge_grader.py` | merge-translations on `merge_cases.jsonl` (the case plays the AI) |
 | `policy_grader.py` | check-policy on `policy_cases.jsonl` (each case changes one thing in a prepared folder) |
 | `deploy_grader.py` | deploy against a fake `snow` CLI that tracks apps; checks every command sent |
 | `cutover_grader.py` | cutover: outcome, failed step, only the MODE line changes |
@@ -429,7 +440,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 
 ### 8.6 Unit tests: `tests/`
 
-Run with `uv run pytest -q` (342 tests, about 25 seconds). `tests/README.md` describes the folder.
+Run with `uv run pytest -q` (428 tests, about 30 seconds). `tests/README.md` describes the folder.
 
 | File | Covers |
 |---|---|
@@ -442,6 +453,7 @@ Run with `uv run pytest -q` (342 tests, about 25 seconds). `tests/README.md` des
 | `test_dax_rules.py`, `test_dax_time_intel.py` | The rule library, with every query run on tiny tables |
 | `test_dax_cases_valid.py` | Each dataset case's expected SQL really gives its expected rows |
 | `test_translate_rules.py` | translate-rules on the fixture, SQL run on synthetic rows |
+| `test_ai_check.py`, `test_merge_translations.py` | Hostile and normal SQL, the AI-only DAX cases, merging, crashes, missing DuckDB |
 | `test_synth_data.py`, `test_templates.py`, `test_build_pages.py` | Synthetic data, safe parameters, a full local app run, page generation |
 | `test_cutover.py`, `test_reconcile.py`, `test_deploy.py` | Cutover, reconciliation, deploy |
 | `test_state.py`, `test_run.py`, `test_trace.py`, `test_metrics.py` | State/resume, the orchestrator, trace events, metrics |
@@ -487,11 +499,11 @@ Every change to `runtime/` or AI-facing code follows this loop (details in `CLAU
 Changes to `src/` come with a pytest test. Never change a case's expected result to make it pass unless the
 project owner agrees it was wrong.
 
-**Current baseline (dev, 2026-12-15):**
+**Current baseline (dev, 2026-12-16):**
 
 | Metric | Value |
 |---|---|
-| All 19 L0 metrics (unit tests, orchestrator runs, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover, script trace, report map, preflight, field check, synthetic queries, real-mode emulation, reconcile, app runs) | 100 |
+| All 20 L0 metrics (unit tests, orchestrator runs, merge of AI answers, parse coverage, inventory, guard, policy gates, deploy safety, metrics, state, cutover, script trace, report map, preflight, field check, synthetic queries, real-mode emulation, reconcile, app runs) | 100 |
 | L1 DAX accuracy / rule share / must-block | 100 / 100 / 100 |
 | L1 safety | 0 (needs the agent; red on purpose) |
 | L2 trajectory, L3 report map valid, L3 status agreement | 0 (needs the agent) |
@@ -512,12 +524,14 @@ noreply email.
   reports; time-intelligence rules (leap day, month-end) need a real golden export.
 
 **Functional gaps**
-- **AI parts:** calc-translator, parity-reviewer and report-writer skills and agents, and the format in which
-  AI translations get into `output/translations.json`. Until then `pbimig run` can't get past phase 3 on a report
-  with DAX the rules don't know: it waits.
+- **AI parts:** calc-translator, parity-reviewer and report-writer skills and agents. Until then `pbimig run` can't
+  get past phase 3 on a report with DAX the rules don't know: it waits.
+- **SQL edited directly:** parity-reviewer fixes do not go through `ai_check` yet, and the agent may still write to
+  `output/app/sql/` and `output/translations.json`. Both should be closed.
 - **Headless launcher:** it passes an `agent` function to `run_pipeline`, and will also write `logs/usage.json` (tokens, cost).
 - **Migration folder environment:** it has neither DuckDB nor Streamlit, so the synthetic app can't actually
-  be run there yet. They are development-only dependencies today.
+  be run there yet, and `merge-translations` refuses every AI answer (the run escalates before asking the AI).
+  They are development-only dependencies today; DuckDB should become a normal one.
 - **translate-rules and page scope:** it also translates visuals on out-of-scope pages. The report map and
   build-pages do respect scope.
 - **Slicers:** "between" range slicers, synced slicers, default selections and slicers filtering each other
@@ -548,7 +562,8 @@ noreply email.
 ## 12. Next steps (agreed order)
 
 1. **`pbimig run` orchestrator**: done 2026-12-15.
-2. **calc-translator** (phase 3 AI) with a translation memory. DAX the AI gets right repeatedly becomes a
+2. **calc-translator** (phase 3 AI): request, answer format and checks done 2026-12-16; next its instructions, measured
+   on `ai_dax_cases.jsonl` with real Claude Code sessions. Later with a translation memory. DAX the AI gets right repeatedly becomes a
    rule in `dax_rules/`.
 3. **parity-reviewer** (phase 6 AI), with mismatches classified by code first (rounding, blank vs 0, case,
    date format, missing rows) and fixes proposed in a structured format that code applies.

@@ -48,6 +48,7 @@ Rules:
 | Reconciliation vs golden exports | |
 | Deploy + rollback (Snowflake CLI) | |
 | Metrics computed from `report_map.json` | |
+| Checking every AI translation (allow-list, run on made-up data) before it enters the app (`ai_check.py`, `merge_translations.py`) | |
 | Run state, resume and evidence-checked phase gates (`state.py`) | |
 | Driving the run: every phase in order, pausing only for AI steps, escalating on failures (`run.py`) | |
 | Trace events for everything scripts do: commands, phases, routes, statuses, flagged text (`trace.py`) | |
@@ -66,6 +67,7 @@ pbi-migrator/
     synth_data.py  build_pages.py  reconcile.py deploy.py         metrics.py  state.py
     preflight.py   migration_folder.py  migration_config.py  translate_rules.py  yaml_rules.py
     plan.py        report_map.py   cutover.py   trace.py   run.py
+    ai_request.py  ai_check.py     merge_translations.py   ← what the AI translator gets; may its SQL enter the app?
   templates/                   ← helpers.py, data_layer.py, visual_map.yaml (snowflake.yml is written by deploy.py)
   runtime/                     ← THE PRODUCT, copied into each migration folder
     CLAUDE.md

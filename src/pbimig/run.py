@@ -16,7 +16,8 @@ import json
 import logging
 from pathlib import Path
 
-from pbimig import report_map, state, text_flags, trace
+from pbimig import state, text_flags, trace
+from pbimig.merge_translations import NO_DUCKDB, can_check, result_path
 from pbimig.metrics import read_trace
 from pbimig.plan import clean
 from pbimig.state import MAX_ATTEMPTS, read_json
@@ -29,7 +30,8 @@ NEEDED = {
     "preflight": "Fix the input named above (policy.yaml, input/migration_config.yaml, the PBIP or the Snowflake connection).",
     "parse": "Read the reported text or error in parsed/text_flags.json. Clean it in Power BI, or accept it as harmless text.",
     "plan": "Map the missing table, column or source in input/migration_config.yaml, or change policy.yaml.",
-    "translate": "Decide what to do with the blocked item: change the measure, or take it out of critical_kpis or scope.",
+    "translate": "Decide what to do with the item named above: change the measure, or take it out of critical_kpis or "
+                 "scope. A missing package: install it on this machine.",
     "synthetic": "Report the error above to the builders of pbi-migrator.",
     "cutover": "Fix the named Snowflake table, column or permission, or change policy.yaml.",
     "reconcile": "Compare output/reconciliation_report.md with Power BI: is the golden export right, or the translation?",
@@ -112,8 +114,7 @@ def agent_tasks(folder: Path, phase: str, attempt: int) -> list[dict]:
     if phase == "translate":
         data = read_json(folder / "output" / "translations.json") or {}
         left = {v["id"] for v in data.get("visuals", []) if v["status"] == "no_rule"}
-        return [task("calc-translator", [rel(folder, p), "parsed/field_map.json"],
-                     [f"output/model/{p.name.replace('.request.', '.result.')}"])
+        return [task("calc-translator", [rel(folder, p)], [rel(folder, result_path(p))])
                 for p in sorted((folder / "output" / "model").glob("batch_*.request.json"))
                 if left & {item["visual"] for item in read_json(p) or []}]
     if phase == "reconcile" and failing_visuals(folder):
@@ -155,7 +156,7 @@ def ask(agent, pending: dict, folder: Path) -> None:
 
 
 def collect(folder: Path, pending: dict, call) -> None:
-    """After the AI step: record what it did, and re-run the plain code that depends on it."""
+    """After the AI step: record what it did, and run the plain code that checks and uses it."""
     phase = pending["phase"]
     if phase == "reconcile":
         delivered = {t["agent"] for t in pending["tasks"] if all((folder / o).is_file() for o in t["output_files"])}
@@ -166,8 +167,8 @@ def collect(folder: Path, pending: dict, call) -> None:
                    changes=[p for p in sorted(written + removed) if p.startswith("output/")])
         run_commands(folder, phase, call)  # pass or fail: the next look at the files decides
         return
-    if phase == "translate" and (folder / "output" / "report_map.json").is_file():
-        report_map.refresh(folder)
+    if phase == "translate":
+        call(["merge-translations", "--folder", folder.as_posix()])  # refused answers stay in the request files
     left = [t["input_files"] for t in agent_tasks(folder, phase, pending["attempt"])]
     record(folder, pending, lambda t: t["input_files"] not in left)
 
@@ -179,14 +180,25 @@ def record(folder: Path, pending: dict, ok) -> None:
 
 def waiting_still(folder: Path, pending: dict) -> bool:
     """No agent attached: has whoever does the AI steps by hand finished them?"""
-    if pending["phase"] == "reconcile":
-        return not all((folder / o).is_file() for t in pending["tasks"] for o in t["output_files"])
-    return bool(agent_tasks(folder, pending["phase"], pending["attempt"]))
+    return not all((folder / o).is_file() for t in pending["tasks"] for o in t["output_files"])
+
+
+def still_wrong(folder: Path, phase: str) -> str:
+    """What the last try left open, for the human who has to decide."""
+    if phase == "reconcile":
+        return f"; still different from Power BI: {', '.join(failing_visuals(folder))}"
+    if phase == "translate":
+        problems = (read_json(folder / "logs" / "merge_translations.json") or {}).get("problems") or []
+        return "".join(f"; {p}" for p in problems)
+    return ""
 
 
 def ai_steps(folder: Path, phase: str, pending: dict | None, agent, call) -> tuple[str | None, list[dict]]:
     """Do this phase's AI work. Returns (why it failed, or None; tasks the run must wait for)."""
     pending = pending or open_tasks(folder, phase, 1)
+    if pending and phase == "translate" and not can_check():  # before paying for answers nobody can check
+        (folder / TASKS).unlink(missing_ok=True)
+        return NO_DUCKDB, []
     while pending:
         if agent:
             ask(agent, pending, folder)
@@ -196,8 +208,7 @@ def ai_steps(folder: Path, phase: str, pending: dict | None, agent, call) -> tup
         (folder / TASKS).unlink(missing_ok=True)
         if agent_tasks(folder, phase, pending["attempt"]) and pending["attempt"] >= MAX_ATTEMPTS:
             names = ", ".join(sorted({t["agent"] for t in pending["tasks"]}))
-            what = f"; still different from Power BI: {', '.join(failing_visuals(folder))}" if phase == "reconcile" else ""
-            return f"{names} did not solve it in {MAX_ATTEMPTS} rounds{what}", []
+            return f"{names} did not solve it in {MAX_ATTEMPTS} rounds{still_wrong(folder, phase)}", []
         pending = open_tasks(folder, phase, pending["attempt"] + 1)
     return None, []
 

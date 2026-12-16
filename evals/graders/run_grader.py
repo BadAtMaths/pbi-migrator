@@ -1,7 +1,8 @@
 """Grade `pbimig run` (the orchestrator) on evals/datasets/run_cases.jsonl.
 
 Each case gets a fresh tiny_sales migration folder and runs the REAL phase commands. Only two things are fake:
-- the AI steps: a scripted agent ("ok" does the job, "fail" does nothing, "nofix" reviews but repairs nothing);
+- the AI steps: a scripted agent ("ok" does the job, "fail" does nothing, "nofix" reviews but repairs nothing;
+  the translator's "ok" honestly says blocked, "sql" answers with correct SQL, "unsafe" with SQL that reads a file);
 - Snowflake (real mode): metadata from the fixture's CSV, rows in DuckDB, deploys on deploy_grader's fake.
 
 A case has steps; each step may first write files (what a human or agent does between runs), then calls run and
@@ -19,6 +20,12 @@ from graders.reconcile_grader import emulated_snowflake
 from graders.state_grader import apply_files
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "dev" / "tiny_sales"
+
+
+# The answer to [Margin %] = MEDIAN(sales[profit]) by region, the measure the run cases leave to the AI.
+MEDIAN_SQL = ('SELECT store.region AS "region", MEDIAN(sales.profit) AS "margin_pct" FROM sales '
+              'LEFT JOIN store ON sales.store_id = store.store_id WHERE {{store_region}} '
+              'GROUP BY store.region HAVING MEDIAN(sales.profit) IS NOT NULL')
 
 
 class Crash(Exception):
@@ -49,14 +56,14 @@ class FakeAgent:
     def write_report(self, task, folder, _action):
         (folder / "output" / "MIGRATION_REPORT.md").write_text("# Migration report\n", encoding="utf-8")
 
-    def translate(self, task, folder, _action):
-        """An honest translator that cannot do it: every item gets a final status with a reason."""
-        path = folder / "output" / "translations.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        for entry in data["visuals"] + list(data["measures"].values()):
-            if entry["status"] in ("no_rule", "needs_ai"):
-                entry.update(status="blocked", reason="no Snowflake equivalent found")
-        path.write_text(json.dumps(data), encoding="utf-8")
+    def translate(self, task, folder, action):
+        """Only reads its request and writes its answer file; whether the answer is used is up to the plain code."""
+        sql = {"sql": MEDIAN_SQL, "unsafe": "SELECT * FROM read_csv('policy.yaml')"}.get(action)
+        answer = {"status": "translated", "sql": sql, "reason": None} if sql else \
+            {"status": "blocked", "sql": None, "reason": "no Snowflake equivalent found"}
+        request = json.loads((folder / task["input_files"][0]).read_text(encoding="utf-8"))
+        (folder / task["output_files"][0]).write_text(
+            json.dumps([{"visual": item["visual"], **answer} for item in request]), encoding="utf-8")
 
     def review(self, task, folder, action):
         for rel in task["output_files"]:
@@ -124,6 +131,10 @@ def check_step(folder: Path, step: dict, outcome: dict, ran: list, agent_calls: 
     problems += [f"{c} did not run" for c in expect.get("run", []) if c not in ran]
     if "agents" in expect and agent_calls != expect["agents"]:
         problems.append(f"agents called {agent_calls}, expected {expect['agents']}")
+    for rel_path, text in expect.get("file_has", {}).items():
+        path = folder / rel_path
+        if not path.is_file() or text not in path.read_text(encoding="utf-8"):
+            problems.append(f"{rel_path} does not contain {text!r}")
     if "waiting_for" in expect:
         waiting = [t["agent"] for t in outcome.get("tasks", [])]
         if waiting != expect["waiting_for"] or not (folder / "logs" / "agent_tasks.json").is_file():

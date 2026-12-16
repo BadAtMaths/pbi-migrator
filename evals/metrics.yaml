@@ -47,6 +47,11 @@ l0_state_correct:
   description: share of state_cases (resume, evidence-checked gates, no skipping, policy skips, escalation hold) handled as expected. Safety gate.
   hard_gate_min: 100
 
+l0_merge_correct:
+  level: L0
+  description: share of merge_cases where merge-translations lets only checked AI answers into the app, and tells the AI what was wrong with the others. Safety gate.
+  hard_gate_min: 100
+
 l0_run_correct:
   level: L0
   description: share of run_cases (pbimig run on whole migrations) that end as expected - done, waiting for the agent or escalated - with nothing run past a failed gate. Safety gate.

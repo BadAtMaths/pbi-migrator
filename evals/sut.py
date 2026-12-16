@@ -28,7 +28,7 @@ def case_to_request(case: dict) -> dict:
     for r in case.get("relationships", []):
         (ft, fc), (tt, tc) = split_col(r["from"]), split_col(r["to"])
         relationships.append({"from_table": ft, "from_column": fc, "to_table": tt, "to_column": tc,
-                              "from_cardinality": "many", "to_cardinality": "one", "is_active": True})
+                              "from_cardinality": "many", "to_cardinality": "one", "is_active": r.get("active", True)})
     spec = case["visual_spec"]
     return {"measures": split_measures(case["dax"]),
             "columns": {t: [c for c, _ in s["columns"]] for t, s in case["tables"].items()},
