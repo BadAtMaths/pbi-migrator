@@ -21,7 +21,8 @@ Every module gets pytest tests in `tests/`.
 | `translate_rules.py` | `pbimig translate-rules`: parsed JSON → one rule request per visual → `output/app/sql/*.sql`, `output/translations.json`, AI batch files | built |
 | `ai_request.py` | What the AI translator gets per visual: output columns, DAX, filters, slicer markers, allowed tables and columns, joins | built |
 | `ai_check.py` | May AI-written SQL enter the app? Reads it word by word against an allow-list, then runs it on made-up data in DuckDB | built |
-| `merge_translations.py` | `pbimig merge-translations`: checks the AI's answers, adds the good ones, sends the others back with the reason (graded by `merge_cases.jsonl`) | built |
+| `merge_translations.py` | `pbimig merge-translations`: checks the AI's answers, adds the good ones, sends the others back with the reason (graded by `merge_cases.jsonl`). `pbimig check-translations`: the same checks, changing nothing | built |
+| `launch.py` | `pbimig launch`: `run` with each AI step done by a headless Claude Code session (`claude -p --agent`), only the folder's own settings; cost and tokens per session in `logs/usage.json`; no API key or no program escalates at once | built |
 | `dax_rules/` | DAX → SQL rule library: one query per visual; `blocked.yaml` checked first; unknown patterns return `no_rule` (→ AI), never a guess. Covers SUM/COUNT/DISTINCTCOUNT/iterators, DIVIDE, CALCULATE with column filters and ALL(fact), VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR | built |
 | `synth_data.py` | `pbimig synth-data`: synthetic CSV per table from definitions (keys join, filter values seeded, seeded RNG) | built |
 | `check_fields.py` | `pbimig check-fields`: needed tables/columns → Snowflake names, checked against INFORMATION_SCHEMA metadata → `parsed/field_map.json` | built |

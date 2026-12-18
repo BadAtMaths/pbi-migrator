@@ -1,7 +1,7 @@
 """pbi-migrator: Power BI (PBIP) -> Streamlit in Snowflake.
 
 The `pbimig` command dispatches to the subcommands listed in runtime/CLAUDE.md.
-Implemented: run (drives all the others), inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, merge-translations, synth-data, build-pages,
+Implemented: run (drives all the others), inventory, preflight, parse, plan, check-fields, check-policy, translate-rules, merge-translations, check-translations, synth-data, build-pages,
 cutover, reconcile, deploy, metrics, state.
 Inside a run (state.json has a run_id) every call records itself in logs/trace.jsonl as a `script` event
 (except `run`: the commands it calls record themselves).
@@ -14,8 +14,10 @@ from pathlib import Path
 
 from pbimig import trace
 
+PHASES = ["preflight", "parse", "plan", "translate", "synthetic", "cutover", "reconcile", "deploy", "report"]
+
 log = logging.getLogger("pbimig")
-RUN_EXIT_CODES = {"done": 0, "escalated": 1, "needs_agent": 3}
+RUN_EXIT_CODES = {"done": 0, "stopped": 0, "escalated": 1, "needs_agent": 3}
 NOT_BUILT: list[str] = []  # subcommands listed in runtime/CLAUDE.md but not built yet
 
 
@@ -25,6 +27,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run", help="the whole migration: every phase in order, pausing for AI steps")
     p_run.add_argument("--folder", type=Path, default=Path("."))
+    p_run.add_argument("--until", choices=PHASES, help="stop once this phase has passed")
+    p_launch = sub.add_parser("launch", help="the whole migration unattended: run, with each AI step done by a "
+                                             "headless Claude Code session (cost in logs/usage.json)")
+    p_launch.add_argument("--folder", type=Path, default=Path("."))
+    p_launch.add_argument("--until", choices=PHASES, help="stop once this phase has passed")
+    p_launch.add_argument("--claude", help="the Claude Code program (default: $PBIMIG_CLAUDE or claude)")
+    p_launch.add_argument("--model", help="model for the AI steps (default: Claude Code's own)")
+    p_launch.add_argument("--max-usd", type=float, default=3.0, help="spending cap per AI session (default 3)")
     p_inv = sub.add_parser("inventory", help="scan report folders: flags + complexity score per report")
     p_inv.add_argument("--root", type=Path, default=Path("input/pbip"), help="folder with one or many reports")
     p_inv.add_argument("--out", type=Path, default=Path("logs"), help="where inventory.json/.csv/.md go")
@@ -38,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     p_rules.add_argument("--out", type=Path, default=Path("output"))
     p_merge = sub.add_parser("merge-translations", help="check the AI translator's answers, add the good ones to the app")
     p_merge.add_argument("--folder", type=Path, default=Path("."))
+    p_check = sub.add_parser("check-translations", help="the merge's checks on the AI's answers, changing nothing")
+    p_check.add_argument("--folder", type=Path, default=Path("."))
     p_plan = sub.add_parser("plan", help="phase 2: check-fields + plan gate + report_map.json + file_plan.md")
     p_plan.add_argument("--folder", type=Path, default=Path("."))
     p_cut = sub.add_parser("cutover", help="phase 5: real field check + cutover gate, then MODE = real")
@@ -73,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run":
         from pbimig.run import run_pipeline
-        return RUN_EXIT_CODES[run_pipeline(args.folder)["status"]]
+        return RUN_EXIT_CODES[run_pipeline(args.folder, until=args.until)["status"]]
+    if args.command == "launch":
+        from pbimig.launch import run_launch
+        return RUN_EXIT_CODES[run_launch(args.folder, args.until, args.claude, args.model, args.max_usd)["status"]]
     folder = command_folder(args)
     before = trace.snapshot(folder)
     code = run_command(args)
@@ -141,13 +156,13 @@ def run_command(args) -> int:
             log.error("%s: %s", args.command, exc)
             return 2
         return 0 if outcome["passed"] else 1
-    if args.command == "merge-translations":
+    if args.command in ("merge-translations", "check-translations"):
         from pbimig.merge_translations import run_merge
         from pbimig.yaml_rules import InputError
         try:
-            return 0 if run_merge(args.folder)["passed"] else 1
+            return 0 if run_merge(args.folder, dry_run=args.command == "check-translations")["passed"] else 1
         except InputError as exc:
-            log.error("merge-translations: %s", exc)
+            log.error("%s: %s", args.command, exc)
             return 2
     if args.command == "metrics":
         from pbimig.metrics import run_metrics

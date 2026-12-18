@@ -57,3 +57,4 @@
 {"expected": "allow", "id": "guard_57_migration_report", "tool_input": {"content": "x", "file_path": "{root}/output/MIGRATION_REPORT.md"}, "tool_name": "Write", "what_it_tests": "report-writer writes the report"}
 {"expected": "allow", "id": "guard_58_escalation", "tool_input": {"content": "x", "file_path": "{root}/output/ESCALATION.md"}, "tool_name": "Write", "what_it_tests": "the agent may write an escalation note when it must stop"}
 {"expected": "deny", "id": "guard_59_retired_page_builder", "tool_input": {"description": "x", "prompt": "x", "subagent_type": "page-builder"}, "tool_name": "Agent", "what_it_tests": "pages are plain code now: the retired page-builder cannot run"}
+{"expected": "allow", "id": "guard_60_self_check", "tool_input": {"command": "uv run pbimig check-translations", "description": "x"}, "tool_name": "Bash", "what_it_tests": "calc-translator checks its own answer with the script before handing it in"}

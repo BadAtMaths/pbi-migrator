@@ -25,6 +25,10 @@ from pbimig.state import MAX_ATTEMPTS, read_json
 log = logging.getLogger(__name__)
 TASKS = "logs/agent_tasks.json"
 
+
+class AgentUnavailable(Exception):
+    """The AI cannot run at all (no program, not signed in): trying again cannot help, so the run escalates at once."""
+
 # What a human can do about a failure, per phase (written into ESCALATION.md).
 NEEDED = {
     "preflight": "Fix the input named above (policy.yaml, input/migration_config.yaml, the PBIP or the Snowflake connection).",
@@ -150,27 +154,34 @@ def ask(agent, pending: dict, folder: Path) -> None:
         try:
             agent(item, folder)
         except Exception as exc:  # noqa: BLE001 - whatever went wrong in the agent, the files decide what is missing
-            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            if isinstance(exc, (KeyboardInterrupt, SystemExit, AgentUnavailable)):
                 raise
             log.error("run: %s failed: %r", item["agent"], exc)
 
 
-def collect(folder: Path, pending: dict, call) -> None:
-    """After the AI step: record what it did, and run the plain code that checks and uses it."""
+def collect(folder: Path, pending: dict, call) -> bool:
+    """After the AI step: record what it did, and run the plain code that checks and uses it.
+    Returns False when a reconcile review changed nothing in output/: running reconcile again would not help."""
     phase = pending["phase"]
     if phase == "reconcile":
         delivered = {t["agent"] for t in pending["tasks"] if all((folder / o).is_file() for o in t["output_files"])}
         before = {name: tuple(sig) for name, sig in pending["files_before"].items()}
         written, removed = trace.changed(before, trace.snapshot(folder))
         record(folder, pending, lambda t: t["agent"] in delivered)
+        changes = [p for p in sorted(written + removed) if p.startswith("output/")]
         trace.emit(folder, "fix_round", round=pending["attempt"], failing_visuals=pending["failing_visuals"],
-                   changes=[p for p in sorted(written + removed) if p.startswith("output/")])
+                   changes=changes)
+        if not changes:
+            return False
         run_commands(folder, phase, call)  # pass or fail: the next look at the files decides
-        return
+        return True
     if phase == "translate":
         call(["merge-translations", "--folder", folder.as_posix()])  # refused answers stay in the request files
+    if phase == "report":
+        call(["metrics", "--folder", folder.as_posix()])  # again: now with the report-writer session's usage
     left = [t["input_files"] for t in agent_tasks(folder, phase, pending["attempt"])]
     record(folder, pending, lambda t: t["input_files"] not in left)
+    return True
 
 
 def record(folder: Path, pending: dict, ok) -> None:
@@ -201,11 +212,18 @@ def ai_steps(folder: Path, phase: str, pending: dict | None, agent, call) -> tup
         return NO_DUCKDB, []
     while pending:
         if agent:
-            ask(agent, pending, folder)
+            try:
+                ask(agent, pending, folder)
+            except AgentUnavailable as exc:
+                (folder / TASKS).unlink(missing_ok=True)
+                return f"the AI could not run: {exc}", []
         elif waiting_still(folder, pending):
             return None, pending["tasks"]
-        collect(folder, pending, call)
+        changed = collect(folder, pending, call)
         (folder / TASKS).unlink(missing_ok=True)
+        if not changed:
+            reviews = ", ".join(o for t in pending["tasks"] for o in t["output_files"])
+            return f"the review changed nothing a script can re-check: read {reviews}{still_wrong(folder, phase)}", []
         if agent_tasks(folder, phase, pending["attempt"]) and pending["attempt"] >= MAX_ATTEMPTS:
             names = ", ".join(sorted({t["agent"] for t in pending["tasks"]}))
             return f"{names} did not solve it in {MAX_ATTEMPTS} rounds{still_wrong(folder, phase)}", []
@@ -257,13 +275,16 @@ def result(status: str, phase: str | None, detail: str, tasks: list[dict] | None
     return {"status": status, "phase": phase, "detail": detail, "tasks": tasks or []}
 
 
-def run_pipeline(folder: Path, agent=None, call=None) -> dict:
+def run_pipeline(folder: Path, agent=None, call=None, until: str | None = None) -> dict:
+    """until: stop (status "stopped") once that phase has passed, e.g. to look at the app before real data."""
     if call is None:
         from pbimig import main as call  # here, not at the top: the CLI imports this module
     outcome = state.start(folder)
     if not outcome["ok"]:
         return result("escalated", read_json(folder / "state.json").get("escalated_phase"), outcome["detail"])
     while phase := outcome["next_phase"]:
+        if until and state.PHASES.index(phase) > state.PHASES.index(until):
+            return result("stopped", phase, f"stopped before {phase}, as asked (--until {until})")
         problem, waiting = run_phase(folder, phase, agent, call)
         if waiting:
             names = ", ".join(t["agent"] for t in waiting)

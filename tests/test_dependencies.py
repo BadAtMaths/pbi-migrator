@@ -24,3 +24,8 @@ def test_everything_the_tool_imports_is_a_normal_dependency():
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     declared = {d.split(">")[0].split("=")[0].strip() for d in project["dependencies"]}
     assert imported_packages() == declared  # both ways: nothing missing, nothing unused
+
+
+def test_migration_folders_rebuild_the_tool_when_its_code_changes():
+    keys = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["uv"]["cache-keys"]
+    assert {"file": "src/**/*.py"} in keys and {"file": "src/**/*.yaml"} in keys  # dax_rules/blocked.yaml

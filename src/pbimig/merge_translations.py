@@ -11,6 +11,10 @@ Each answer ends in one of three ways:
     rejected     the visual stays in the request file, now with "problems" and "previous_sql", for the next try
 The request is built again from parsed/ for the check; the file the AI saw is never trusted.
 Writes logs/merge_translations.json. Exit 0 = every visual is settled, 1 = some wait for another try, 2 = cannot check.
+
+    uv run pbimig check-translations [--folder .]
+
+The same checks without changing any file: the translator runs it on its own answer before it hands it in.
 """
 
 import importlib.util
@@ -61,7 +65,7 @@ def judge(answer: dict | None, request: dict, rule_request: dict, params: list, 
 
 def batch_visuals(batches: list[Path], entries: dict) -> dict[Path, list[str]]:
     """The open visuals of each batch. Which visuals are open comes from translations.json: one that is missing from
-    the request files (the AI can write there) joins the last batch instead of being forgotten."""
+    the request files (damaged, or from an older version) joins the last batch instead of being forgotten."""
     left = {v for v, e in entries.items() if e["status"] == "no_rule"}
     found = {}
     for path in batches:
@@ -92,7 +96,9 @@ def merge_batch(path: Path, visual_ids: list[str], ctx: dict) -> tuple[dict, lis
         outcome, problems = judge(answer, request, rule_request, params, ctx["render"], ctx["con"])
         if answer is None and file_problem:
             problems = [file_problem]
-        if outcome == "translated":
+        if ctx["dry_run"]:
+            pass
+        elif outcome == "translated":
             entry.update(status="translated", translated_by="ai", reason="AI translator, checked by merge-translations",
                          params=params, slicer_columns=[f"{p['table']}[{p['column']}]" for p in params])
             add_query(ctx["output"], entry, answer["sql"].strip(), "the AI translator", ctx["queries"])
@@ -113,7 +119,7 @@ def close_batch(path: Path, waiting: list[dict]) -> None:
     result_path(path).unlink(missing_ok=True)
 
 
-def run_merge(folder: Path) -> dict:
+def run_merge(folder: Path, dry_run: bool = False) -> dict:
     output = folder / "output"
     batches = sorted((output / "model").glob("batch_*.request.json"))
     missing = [n for n in ("parsed/model.json", "parsed/report.json", "parsed/dependencies.json",
@@ -133,12 +139,24 @@ def run_merge(folder: Path) -> dict:
                 raise InputError(f"no made-up data to check the SQL on: {exc}") from exc
             con = ai_check.connect(Path(tmp))
             ctx = {"entries": {v["id"]: v for v in translations["visuals"]}, "parsed": parsed, "output": output,
+                   "dry_run": dry_run,
                    "render": load_helpers(folder).render, "con": con,
                    "queries": read(output / "app" / "sql" / "queries.json")}
             for path, visual_ids in batch_visuals(batches, ctx["entries"]).items():
                 done, left[path] = merge_batch(path, visual_ids, ctx)
                 outcomes.update(done)
             con.close()
+    result = {o: sorted(v for v, (got, _) in outcomes.items() if got == o) for o in ("translated", "blocked", "rejected")}
+    result["problems"] = [f"{v}: {p}" for v, (_, problems) in sorted(outcomes.items()) for p in problems]
+    result["passed"] = not result["rejected"]
+    name = "check-translations" if dry_run else "merge-translations"
+    (log.info if result["passed"] else log.error)("%s: %d translated, %d blocked, %d rejected", name,
+                                                  *(len(result[o]) for o in ("translated", "blocked", "rejected")))
+    for problem in result["problems"]:
+        log.error("%s: %s", name, problem[:500])
+    if dry_run:
+        return result
+    if batches:
         translations["measures"] = measure_statuses(parsed["deps"], translations["visuals"], parsed["base"]["measures"],
                                                     parsed["measure_ids"])
         translations["summary"] = summarize(translations["visuals"])
@@ -148,12 +166,5 @@ def run_merge(folder: Path) -> dict:
             close_batch(path, waiting)
         if (output / "report_map.json").is_file():
             report_map.refresh(folder)
-    result = {o: sorted(v for v, (got, _) in outcomes.items() if got == o) for o in ("translated", "blocked", "rejected")}
-    result["problems"] = [f"{v}: {p}" for v, (_, problems) in sorted(outcomes.items()) for p in problems]
-    result["passed"] = not result["rejected"]
     write_json(folder / "logs" / "merge_translations.json", result)
-    (log.info if result["passed"] else log.error)("merge-translations: %d translated, %d blocked, %d rejected",
-                                                  *(len(result[o]) for o in ("translated", "blocked", "rejected")))
-    for problem in result["problems"]:
-        log.error("merge-translations: %s", problem[:500])
     return result

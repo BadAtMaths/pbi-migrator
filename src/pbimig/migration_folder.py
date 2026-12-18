@@ -29,7 +29,8 @@ class MigrationError(Exception):
 
 
 def pyproject(name: str, repo: Path) -> str:
-    # A path dependency (not editable): the migration keeps the tool version it was created with.
+    # A path dependency (not editable): the folder runs the repo's current code, rebuilt when it changes
+    # (cache-keys in the repo's pyproject.toml).
     return (f'[project]\nname = "migration-{name}"\nversion = "0.0.0"\nrequires-python = ">=3.11"\n'
             f'dependencies = ["pbimig"]\n\n[tool.uv]\npackage = false\n\n'
             f'[tool.uv.sources]\npbimig = {{ path = "{repo.as_posix()}" }}\n')

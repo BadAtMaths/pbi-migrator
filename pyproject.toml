@@ -15,6 +15,11 @@ pbimig = "pbimig:entry"
 requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv]
+# Migration folders install this package from the repo path. Rebuild it whenever the code changes, otherwise uv
+# keeps serving an older cached build (the version number stays 0.1.0).
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }, { file = "src/**/*.yaml" }]
+
 [dependency-groups]
 # Tools for development and evals only; never needed in production.
 dev = [

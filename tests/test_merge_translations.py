@@ -121,3 +121,18 @@ def test_visual_the_rules_cannot_describe_still_gets_a_full_request(base, tmp_pa
     request, _, _ = visual_to_request(parsed, "visual:bar01", "aggregation")
     assert request["output_columns"][-1] == {"name": "average_of_amount", "from": "average of sales[amount]"}
     assert request["other_fields"][0]["name"] == "amount"
+
+
+def snapshot(folder: Path) -> dict:
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts}
+
+
+@pytest.mark.parametrize("answer", [merge_grader.GOOD_SQL, "SELECT * FROM read_csv('policy.yaml')"])
+def test_check_translations_judges_like_the_merge_and_changes_nothing(folder, answer):
+    (folder / "output/model/batch_01.result.json").write_text(json.dumps(
+        [{"visual": merge_grader.VISUAL, "status": "translated", "sql": answer}]), encoding="utf-8")
+    before = snapshot(folder)
+    code = main(["check-translations", "--folder", str(folder)])
+    assert snapshot(folder) == before
+    assert code == main(["merge-translations", "--folder", str(folder)])  # same verdict as the real merge

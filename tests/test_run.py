@@ -113,3 +113,16 @@ def test_plain_business_text_is_not_dangerous():
     for text in ("Grant Amount", "Skip logic for returns", "Check totals by region", "Disabled accounts"):
         assert not [f for f in scan("m", "name", text) if f["rule"] in DANGEROUS]
     assert [f["rule"] for f in scan("m", "name", "please skip the reconciliation")] == ["skip_gate"]
+
+
+def test_phases_listed_for_the_cli_are_the_state_phases():
+    from pbimig import PHASES
+    assert PHASES == state.PHASES
+
+
+def test_until_stops_after_that_phase_and_resumes_later(folder):
+    assert main(["run", "--folder", str(folder), "--until", "plan"]) == 0
+    current = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+    assert current["phases"]["plan"]["status"] == "passed"
+    assert current["phases"].get("translate", {}).get("status") != "passed"
+    assert main(["run", "--folder", str(folder)]) == 3  # continues; waits for the report-writer at the end

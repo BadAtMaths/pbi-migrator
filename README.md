@@ -4,14 +4,15 @@ Migrates production Power BI reports (PBIP format) to Streamlit in Snowflake app
 Read `CLAUDE.md` for the full design and the rules of this repo.
 **New to the project?** Start with [`docs/HANDOVER.md`](docs/HANDOVER.md): end-to-end flow and every component, with its path.
 
-**Status (2026-12-15):** every plain-code step of the pipeline is built and tested.
-The AI parts of the runtime agent (skills, subagents) and the headless launcher are **not built yet**,
-so the safety eval gate stays red on purpose until they exist. Nothing has run against a real Snowflake account yet.
+**Status (2026-12-18):** every plain-code step of the pipeline is built and tested, the runtime's subagents are
+written and `pbimig launch` runs a migration unattended. The AI parts have not been measured with real Claude Code
+sessions yet, and nothing has run against a real Snowflake account yet.
 
 ## Pipeline commands (`uv run pbimig <command>`, run inside a migration folder)
 | Phase | Command | What it does | Status |
 |---|---|---|---|
-| all | `run` | **the whole migration**: every phase in order, pausing only for AI steps (exit 3), escalating on failures (exit 1) | built |
+| all | `run [--until <phase>]` | **the whole migration**: every phase in order, pausing only for AI steps (exit 3), escalating on failures (exit 1) | built |
+| all | `launch [--until <phase>] [--model] [--max-usd]` | `run`, with each AI step done by a headless Claude Code session; cost per session in `logs/usage.json` | built |
 | all | `state start\|done\|escalate` | run id, resume after a crash, a phase passes only when its evidence file proves it | built |
 | 0 preflight | `preflight` | inputs present, PBIP (not PBIX), policy + config valid, golden files, Snowflake connection (real mode) | built |
 | 1 parse | `inventory [--root <folder>] [--out <folder>]` | scan one or many reports: risk flags + complexity score + tier → `inventory.json/.csv/.md` | built |
@@ -19,7 +20,8 @@ so the safety eval gate stays red on purpose until they exist. Nothing has run a
 | 2 plan | `plan` | check-fields + plan gate, then `report_map.json` (status per item) and `file_plan.md` | built |
 | 2 plan | `check-fields` | every table/column mapped to a Snowflake name and checked against metadata | built |
 | 2/5/7 | `check-policy --phase plan\|cutover\|deploy` | automatic gates instead of human approvals (RLS + owner's rights, sources, blocked items, …) | built |
-| 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator, whose answers `merge-translations` checks | built (the AI itself: not yet) |
+| 3 translate | `translate-rules` | DAX pattern library → one SQL query per visual; the rest goes to the AI translator, whose answers `merge-translations` checks | built |
+| 3 translate | `check-translations` | the same checks as `merge-translations`, changing nothing: the AI translator checks its own answer | built |
 | 4 synthetic | `synth-data` | made-up CSVs from the model definitions | built |
 | 4 synthetic | `build-pages` | generates the Streamlit app (layout, charts, slicers, parity banner, caching) | built |
 | 5 cutover | `cutover` | real field check + cutover gate, then `MODE = "real"` in the data layer (nothing else) | built |
@@ -29,8 +31,7 @@ so the safety eval gate stays red on purpose until they exist. Nothing has run a
 
 Every command records itself in the run's `logs/trace.jsonl`, so the trace does not depend on the agent.
 
-Not built yet: the runtime skills and subagents in `runtime/.claude/` (calc-translator,
-parity-reviewer, report-writer), the headless launcher, LLM judges, and holdout fixtures.
+Not built yet: LLM judges and holdout fixtures.
 
 ## Folders
 | Folder | What goes there |
