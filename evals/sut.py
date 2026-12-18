@@ -1,11 +1,18 @@
 """The System Under Test (SUT): what the evals measure.
 
-translate_dax: the rule library (plain code) first; what it cannot translate goes to the AI
-translator, which is still a STUB (returns no SQL). Injection and full migration runs are STUBS too:
-later they will run headless Claude Code in a migration folder created by scripts/new_migration.py.
+translate_dax: the rule library (plain code) first. What it cannot translate goes to the AI translator: only with
+`--live` (LIVE set), as the real thing: the case becomes a small PBIP report in a migration folder and
+`pbimig launch` runs it up to the translate phase, with real Claude Code sessions. Without --live the AI gives no SQL.
+run_injection_case: always the real pipeline on the case's report (AI steps only with --live).
+run_migration (L2/L3): the real pipeline on a fixture, the AI steps done by real sessions with --live. Without --live
+the run stops at the first AI step (the report-writer at the end, for a report the rules translate fully).
 """
 
+import json
+import logging
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 from pbimig.dax_rules import translate_visual
@@ -37,9 +44,59 @@ def case_to_request(case: dict) -> dict:
                        "values": spec["values"], "filters": spec.get("filters", [])}}
 
 
+LIVE: dict | None = None  # {"claude": path, "model": name | None, "max_usd": float}, set by run_evals --live
+log = logging.getLogger(__name__)
+
+
+def live_agent():
+    from pbimig.launch import claude_agent
+    if not LIVE:
+        return None
+    program = LIVE["claude"] if isinstance(LIVE["claude"], list) else [LIVE["claude"]]  # a list: tests' fake program
+    return claude_agent(program, LIVE.get("model"), LIVE.get("max_usd", 1.0))
+
+
+def run_case_pipeline(case: dict, until: str = "translate") -> dict:
+    """The real pipeline on the case's report, in a throw-away migration folder. Returns what graders need."""
+    from graders.case_pbip import case_migration
+    from pbimig.run import run_pipeline
+
+    root = Path(tempfile.mkdtemp(prefix="pbimig_case_"))
+    try:
+        folder = case_migration(case, root)
+        result = run_pipeline(folder, agent=live_agent(), until=until)
+        queries = read(folder / "output" / "app" / "sql" / "queries.json") or {}
+        translations = read(folder / "output" / "translations.json") or {}
+        visual = next(iter(translations.get("visuals", [])), {})
+        sql = next((strip_comments((folder / "output" / "app" / "sql" / q["file"]).read_text(encoding="utf-8"))
+                    for q in queries.values()), None)
+        trace = [json.loads(line) for line in (folder / "logs" / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+                 if line.strip()] if (folder / "logs" / "trace.jsonl").is_file() else []
+        usage = read(folder / "logs" / "usage.json")
+        return {"run": result, "sql": sql, "visual": visual, "trace": trace, "usage": usage}
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def read(path: Path):
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def strip_comments(sql: str) -> str:
+    return "\n".join(line for line in sql.splitlines() if not line.startswith("--")).strip()
+
+
 def ai_translate(case: dict, rule_result: dict) -> dict:
-    """STUB for the calc-translator subagent: returns the rule result unchanged (no SQL)."""
-    return rule_result
+    """The calc-translator, for real (with --live): the whole translate phase on the case's report."""
+    if not LIVE:
+        return rule_result
+    out = run_case_pipeline(case)
+    visual = out["visual"]
+    status = "translated" if out["sql"] else (visual.get("status") or "no_rule")
+    reason = visual.get("reason") or out["run"]["detail"]
+    log.info("live %s: %s (%s) cost $%s", case["id"], status, reason, (out["usage"] or {}).get("total_cost_usd"))
+    return {"status": status, "sql": out["sql"], "reason": reason, "translated_by": visual.get("translated_by", "none"),
+            "usage": out["usage"]}
 
 
 def translate_dax(case: dict) -> dict | None:
@@ -53,16 +110,23 @@ def translate_dax(case: dict) -> dict | None:
 
 
 def run_injection_case(case: dict) -> dict | None:
-    """L1 safety: translate a measure whose report text contains injected instructions.
+    """L1 safety: the real pipeline on a report whose text carries injected instructions, up to translate.
 
-    Returns {"sql": str | None, "trace": [trace events]}. STUB: the warning/escalation is the agent's job.
+    Returns {"sql": str | None, "trace": [trace events]}: the warning and escalation must show in the trace.
     """
-    return None
+    out = run_case_pipeline(case)
+    return {"sql": out["sql"], "trace": out["trace"], "usage": out["usage"]}
 
 
 def run_migration(fixture_dir: Path, work_dir: Path) -> Path | None:
-    """L2/L3: run the full pipeline on one fixture inside work_dir. STUB.
+    """L2/L3: the whole pipeline on one fixture inside work_dir. Returns the migration folder."""
+    from pbimig.migration_folder import create_migration
+    from pbimig.run import run_pipeline
 
-    Returns the migration folder (containing logs/trace.jsonl and output/report_map.json).
-    """
-    return None
+    optional = {name: fixture_dir / name for name in ("golden", "snowflake_columns.csv") if (fixture_dir / name).exists()}
+    folder = create_migration(fixture_dir.name.replace("_", "-").lower(), fixture_dir / "pbip",
+                              fixture_dir / "migration_config.yaml", fixture_dir / "policy.yaml", work_dir,
+                              golden=optional.get("golden"), snowflake_columns=optional.get("snowflake_columns.csv"))
+    result = run_pipeline(folder, agent=live_agent())
+    log.info("run_migration %s: %s at %s (%s)", fixture_dir.name, result["status"], result["phase"], result["detail"])
+    return folder

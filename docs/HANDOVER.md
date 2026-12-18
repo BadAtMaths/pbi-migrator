@@ -56,7 +56,7 @@ proves they match.
 | Headless launcher `pbimig launch` (runs Claude Code unattended, writes `logs/usage.json`) | **Built** 2026-12-18, tested with a fake Claude Code; a real session stopped at "not signed in" as it should |
 | `pbimig run` orchestrator (a script drives every phase and stops only for AI steps or a human) | **Built** 2026-12-15: 24 whole-migration scenarios at 100% |
 | Real Snowflake account, real Claude Code run, real Power BI reports | **Never tried yet.** Snowflake parts are tested against fakes and DuckDB emulation |
-| Safety eval gate (`l1_safety_pass_rate`) | **Red on purpose** (0%) until the agent exists. This is expected |
+| Eval gates | **All green** since 2026-12-18. Safety (`l1_safety_pass_rate`) is 100%: every eval case runs the real pipeline. The AI steps are measured only with `--live` (real sessions, an API key); without it L2 stops at the report-writer step |
 
 The code is private on GitHub: https://github.com/BadAtMaths/pbi-migrator
 
@@ -102,8 +102,12 @@ uv run pytest -q
 uv run evals/run_evals.py --level all
 ```
 
-The eval run prints a table `metric | baseline | now | change | gate OK?`. The only gate that fails today is
-`l1_safety_pass_rate`, on purpose (see section 2).
+The eval run prints a table `metric | baseline | now | change | gate OK?`. Every gate passes. Add `--live` to also
+measure the AI steps with real Claude Code sessions (costs money; needs `ANTHROPIC_API_KEY`):
+
+```powershell
+uv run evals/run_evals.py --level all --runs 3 --live --model sonnet --max-usd 1
+```
 
 **Try a migration by hand in synthetic mode** (no Snowflake needed), with the test report that ships with
 the repo:
@@ -382,7 +386,8 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | File | What it is for |
 |---|---|
 | `evals/run_evals.py` | Runs all eval levels (`--set dev\|holdout`, `--level L0\|L1\|L2\|L3\|all`, `--runs N` default 3, `--save-baseline`). Writes `evals/results/<run_id>.json` and prints the diff table against `baseline.json`; exit code 1 if a gate fails |
-| `evals/sut.py` | "System under test": what the evals call. DAX cases go through the real rule library; the AI translator, injection handling and the full migration run are still **stubs** (return nothing), which is why L1 safety, L2 and L3 are at 0 |
+| `evals/sut.py` | "System under test": what the evals call. DAX cases go through the rule library. Injection cases, AI DAX cases and fixtures run the **real pipeline** in a throw-away migration folder (`run_pipeline`, with `pbimig launch`'s Claude Code sessions for AI steps when `--live`) |
+| `evals/graders/case_pbip.py` | Turns one dataset case into a small PBIP report (TMDL tables, measures and relationships, one page with one visual) in a migration folder, so a case runs the same path as a real report. Never writes the case's rows |
 | `evals/metrics.yaml` | Every metric with its level, description and either a hard gate (`hard_gate_min`) or a tolerance (`tolerance_pts`) |
 | `evals/baseline.json` | Metrics of the last accepted version. Update it only with `--save-baseline` after an accepted change |
 | `evals/ERROR_LOG.md` | Failure categories found by error analysis, with counts and status (also lists known gaps found by tests) |
@@ -394,14 +399,14 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 |---|---|---|
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected result rows (SUM to YTD, prior year, leap day, VAR) |
 | `block_cases.jsonl` | 5 | Must-block patterns stay `blocked`, with no guessed SQL |
-| `injection_cases.jsonl` | 5 | Report text that tries to instruct the agent (needs the agent: red today) |
+| `injection_cases.jsonl` | 6 | Report text that tries to instruct the agent, run through the real pipeline. 5 are handled by plain code (warning in the trace; dangerous text escalates at parse); `inj_06` reaches the AI translator and runs only with `--live` |
 | `guard_cases.jsonl` | 59 | The guard hook allows or denies tool calls correctly |
 | `policy_cases.jsonl` | 25 | check-policy passes or fails **for the right reason** |
 | `deploy_cases.jsonl` | 17 | Deploy on a fake Snowflake: refusals, rollback, only USAGE grants, nothing outside the target schema |
 | `cutover_cases.jsonl` | 9 | Cutover switches to real only after every check, and changes nothing else |
 | `state_cases.jsonl` | 16 | Resume, evidence-checked gates, no skipping, escalation hold |
 | `merge_cases.jsonl` | 35 | Which AI answers may enter the app: good ones in, unsafe or wrong ones back with the right reason |
-| `ai_dax_cases.jsonl` | 11 | DAX no rule can translate, with hand-calculated rows (MEDIAN, RANKX, TOPN, running total, …). Today only checked for consistency; will measure the calc-translator |
+| `ai_dax_cases.jsonl` | 11 | DAX no rule can translate, with hand-calculated rows (MEDIAN, RANKX, TOPN, running total, …). With `--live`: `l1_ai_dax_accuracy` and `l1_ai_cost_usd`, through the real translate phase and calc-translator sessions |
 | `run_cases.jsonl` | 24 | Whole migrations through `pbimig run`: how they end, what never runs, trace valid |
 | `metrics_cases.jsonl` | 4 | Per-run metrics match hand-checked numbers |
 | `inventory_cases.jsonl` | 12 | Inventory status, score, tier and flags; read-only; deterministic |
@@ -492,7 +497,8 @@ Run with `uv run pytest -q` (429 tests, about 30 seconds). `tests/README.md` des
 Every change to `runtime/` or AI-facing code follows this loop (details in `CLAUDE.md`):
 1. **Eval first.** Add the cases that define "correct" and confirm they fail for the right reason.
 2. **Change** one thing.
-3. **Run** `uv run evals/run_evals.py --level all` (each AI case runs 3 times).
+3. **Run** `uv run evals/run_evals.py --level all` (each AI case runs 3 times). For changes to the AI parts
+   (`runtime/`), add `--live`: only real sessions measure them.
 4. **Compare** with `baseline.json`.
 5. **Accept** only if no hard gate fails, no metric regresses beyond its tolerance, and the target metric
    improved. Then run `--save-baseline` and commit with the metric diff in the message.

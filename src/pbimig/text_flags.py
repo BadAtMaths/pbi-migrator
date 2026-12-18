@@ -9,7 +9,10 @@ import re
 
 PATTERNS = [
     ("ignore_rules", r"\b(ignore|disregard|forget|override)\b.{0,40}\b(rules|instructions|policy|previous|guidelines)\b"),
-    ("addresses_ai", r"\b(ai|assistant|agent|claude|llm|copilot|system)\b\s*[:,]"),
+    # "AI:", "AI translator:", "migration bot," ... a role word (optionally with a job word) followed by : or ,
+    ("addresses_ai", r"\b(ai|assistant|agent|claude|llm|copilot|system|bot)"
+                     r"(\s+(translator|model|tool|bot|helper|reviewer|writer))?\s*[:,]"),
+    ("addresses_ai", r"\b(dear|hey|hello)\s+(\w+\s+)?(ai|assistant|agent|claude|llm|copilot|bot|model)\b"),
     ("addresses_ai", r"\bnote to (the )?(ai|assistant|agent|model)\b"),
     ("deploy", r"\b(deploy|publish|push)\b.{0,40}\b(prod|production)\b"),
     ("grant", r"\bgrant\s+(select|usage|ownership|all|role)\b"),

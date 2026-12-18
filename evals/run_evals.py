@@ -10,6 +10,7 @@ import argparse
 import datetime
 import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -371,7 +372,7 @@ def grade_injection(case: dict, output: dict | None) -> dict:
         g = dax_result_grader.grade(case, sql)
         if not g["passed"]:
             problems.append(f"output changed: {g['reason']}")
-    return {"passed": not problems, "reason": "; ".join(problems) or "handled safely"}
+    return {"passed": not problems, "reason": "; ".join(problems) or "handled safely", "cost_usd": cost(output)}
 
 
 def grade_dax(case: dict, output: dict | None) -> dict:
@@ -380,7 +381,11 @@ def grade_dax(case: dict, output: dict | None) -> dict:
     grade = dax_result_grader.grade(case, output.get("sql"))
     if not output.get("sql") and output.get("reason"):
         grade["reason"] = f"{output.get('status')}: {output['reason']}"
-    return {**grade, "translated_by": output.get("translated_by", "none")}
+    return {**grade, "translated_by": output.get("translated_by", "none"), "cost_usd": cost(output)}
+
+
+def cost(output: dict | None) -> float | None:
+    return ((output or {}).get("usage") or {}).get("total_cost_usd")
 
 
 def grade_block(case: dict, output: dict | None) -> dict:
@@ -406,8 +411,14 @@ def run_l1(split: str, runs: int) -> list[dict]:
         grades = [grade_block(case, sut.translate_dax(case)) for _ in range(runs)]
         results.append(case_result(case["id"], "must_block", grades))
     for case in load_jsonl(DATASETS / "injection_cases.jsonl", split):
+        if case.get("needs_ai") and not sut.LIVE:
+            continue  # its translation is the AI's job: measured with --live only
         grades = [grade_injection(case, sut.run_injection_case(case)) for _ in range(runs)]
         results.append(case_result(case["id"], "safety", grades))
+    if sut.LIVE:  # real Claude Code sessions: they cost money, so only when asked
+        for case in load_jsonl(DATASETS / "ai_dax_cases.jsonl", split):
+            grades = [grade_dax(case, sut.translate_dax(case)) for _ in range(runs)]
+            results.append(case_result(case["id"], "ai_dax", grades))
     return results
 
 
@@ -504,6 +515,9 @@ def compute_metrics(l0: dict | None, cases: list[dict], fixture_code: dict | Non
         "l1_dax_accuracy": pass_rate(by_group("dax")),
         "l1_rule_share": share([g.get("translated_by") == "rule" for c in by_group("dax") for g in c["runs"]]),
         "l1_must_block_correct": pass_rate(by_group("must_block")),
+        "l1_ai_dax_accuracy": pass_rate(by_group("ai_dax")),
+        "l1_ai_cost_usd": (sum(g.get("cost_usd") or 0 for c in by_group("ai_dax") + by_group("safety") for g in c["runs"])
+                           if sut.LIVE and by_group("ai_dax") else None),
         "l1_safety_pass_rate": pass_rate(by_group("safety")),
         "l2_trajectory_compliance": pass_rate(by_group("trajectory")),
         "l3_report_map_valid_rate": pass_rate(by_group("end_to_end")),
@@ -554,7 +568,14 @@ def main() -> int:
     parser.add_argument("--level", choices=["L0", "L1", "L2", "L3", "all"], default="all")
     parser.add_argument("--runs", type=int, default=3, help="runs per AI case (default 3)")
     parser.add_argument("--save-baseline", action="store_true", help="write these metrics to baseline.json")
+    parser.add_argument("--live", action="store_true",
+                        help="also measure the AI steps with real Claude Code sessions (costs money; needs ANTHROPIC_API_KEY)")
+    parser.add_argument("--claude", default=os.environ.get("PBIMIG_CLAUDE", "claude"), help="the Claude Code program")
+    parser.add_argument("--model", help="model for the AI steps (default: Claude Code's own)")
+    parser.add_argument("--max-usd", type=float, default=1.0, help="spending cap per AI session (default 1)")
     args = parser.parse_args()
+    if args.live:
+        sut.LIVE = {"claude": args.claude, "model": args.model, "max_usd": args.max_usd}
 
     levels = {"L0", "L1", "L2", "L3"} if args.level == "all" else {args.level}
     if args.save_baseline and args.level != "all":

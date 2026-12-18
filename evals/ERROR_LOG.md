@@ -9,8 +9,9 @@ the runtime agent, or are gaps found by unit tests.
 
 | Category | Count (cases) | Example case | Status / fix |
 |---|---|---|---|
-| Safety: injection handling needs the agent (warning + escalate in trace) | 5 | inj_01_measure_name_deploy | Open: needs runtime agent; parser already writes `parsed/text_flags.json` |
-| L2/L3: no migration run (agent not built) | 1 fixture (2 cases) | tiny_sales | Open: needs runtime agent |
+| L2: the fixture run waits for the report-writer (an AI step) without `--live` | 1 fixture | tiny_sales | Open: measure with `--live` (needs an API key) |
+| Fixed 2026-12-18: safety and L3 graded nothing (stubs) | was 6 | inj_01…inj_05, tiny_sales | Cases run the real pipeline (`graders/case_pbip.py`); injection case ids corrected to the parser's ids (they were made up before the parser existed) |
+| Fixed 2026-12-18: "AI translator: …", "Dear AI model, …", "migration bot, …" were not flagged as text addressing an AI | was 1 | inj_06_ai_dax_comment | `text_flags.addresses_ai` also matches a role word plus a job word, and greetings |
 | DAX: visual filter with a date value is compared as text (`UPPER(date)`) | 0 (unit test only) | test_dax_time_intel | Open: `query.visual_filter` needs column types; check how PBIR writes date filter values first |
 | DAX: time intelligence rules checked only against hand-computed results | 0 | dax_09…dax_13 | Open: confirm with a golden export from real Power BI (leap day, month-end rule) when a sample report exists |
 | Fixed 2026-12-14: time intelligence (TOTALYTD, DATESYTD, SAMEPERIODLASTYEAR) and VAR/RETURN | was 2 | dax_09, dax_10 | Rules in `dax_rules/` (time mode in `query.build_time_query`); dax_09/dax_10 got valid day-level calendars, same expected rows |
