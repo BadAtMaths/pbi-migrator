@@ -38,6 +38,8 @@
       "Edit(/templates/**)",
       "Edit(/audit/**)",
       "Edit(/state.json)",
+      "Edit(/output/app/sql/**)",
+      "Edit(/output/translations.json)",
       "Edit(/pyproject.toml)"
     ]
   },

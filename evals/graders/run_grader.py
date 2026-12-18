@@ -68,7 +68,7 @@ class FakeAgent:
     def review(self, task, folder, action):
         for rel in task["output_files"]:
             (folder / rel).write_text("# Parity review\n", encoding="utf-8")
-        if action == "ok":
+        if action == "ok":  # stands for a fix applied by plain code: the real agent may not edit queries itself
             swap(folder, {f: [new, old] for f, (old, new) in self.broken_sql.items()})
 
 

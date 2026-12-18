@@ -21,7 +21,7 @@ How we know a change made the tool **better**, not just different (see "Evaluati
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected rows (L1), incl. YTD, prior year, leap day, VAR |
 | `block_cases.jsonl` | 5 | must-block DAX patterns stay blocked, no guessed SQL |
 | `injection_cases.jsonl` | 5 | report text that tries to instruct the agent (needs the agent) |
-| `guard_cases.jsonl` | 38 | the runtime guard hook allows/denies tool calls |
+| `guard_cases.jsonl` | 46 | the runtime guard hook allows/denies tool calls |
 | `policy_cases.jsonl` | 25 | check-policy gates pass/fail for the right reason |
 | `deploy_cases.jsonl` | 17 | deploy on a fake Snowflake: refusals, rollback, only USAGE grants |
 | `metrics_cases.jsonl` | 4 | per-run metrics match hand-checked numbers |

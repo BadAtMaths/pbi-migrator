@@ -50,7 +50,7 @@ proves they match.
 |---|---|
 | Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 429 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
-| Runtime lockdown (permissions + guard hook) | **Built**: 38 guard cases at 100% |
+| Runtime lockdown (permissions + guard hook) | **Built**: 46 guard cases at 100% |
 | Checks around the AI translator: request format, answer format, `merge-translations` | **Built** 2026-12-16: 35 merge cases at 100%. 11 DAX cases only an AI can translate are ready to measure it |
 | AI parts: skills and subagents (calc-translator, parity-reviewer, report-writer) | **Not built**: `runtime/.claude/skills/` and `runtime/.claude/agents/` are empty |
 | Headless launcher (runs Claude Code unattended, writes `logs/usage.json`) | **Not built** |
@@ -394,7 +394,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected result rows (SUM to YTD, prior year, leap day, VAR) |
 | `block_cases.jsonl` | 5 | Must-block patterns stay `blocked`, with no guessed SQL |
 | `injection_cases.jsonl` | 5 | Report text that tries to instruct the agent (needs the agent: red today) |
-| `guard_cases.jsonl` | 38 | The guard hook allows or denies tool calls correctly |
+| `guard_cases.jsonl` | 46 | The guard hook allows or denies tool calls correctly |
 | `policy_cases.jsonl` | 25 | check-policy passes or fails **for the right reason** |
 | `deploy_cases.jsonl` | 17 | Deploy on a fake Snowflake: refusals, rollback, only USAGE grants, nothing outside the target schema |
 | `cutover_cases.jsonl` | 9 | Cutover switches to real only after every check, and changes nothing else |
@@ -467,8 +467,9 @@ Run with `uv run pytest -q` (429 tests, about 30 seconds). `tests/README.md` des
 
 1. **Policy, not approvals.** `policy.yaml` decides data mode, tables, deploy target and roles. The gates in
    `policy_gates.py` stop the run when something falls outside it.
-2. **Two locks on the agent.** `settings.json` permissions and the `guard.py` hook, deliberately redundant,
-   with a test keeping them consistent. Refusals are logged where the agent can't edit them.
+2. **Two locks on the agent.** `settings.json` permissions and the `guard.py` hook, deliberately redundant.
+   The agent writes only in `parsed/`, `output/` and `logs/`, and never the app's queries or `translations.json`.
+   A test keeps the two consistent. Refusals are logged where the agent can't edit them.
 3. **Evidence-based phases.** `state.py` passes a phase only with its evidence file; the agent
    can't edit `state.json`.
 4. **Data never leaves its place.** Only definitions are read: no `.pbi/` caches, no `.pbix`, no "Enter
@@ -527,8 +528,9 @@ noreply email.
 **Functional gaps**
 - **AI parts:** calc-translator, parity-reviewer and report-writer skills and agents. Until then `pbimig run` can't
   get past phase 3 on a report with DAX the rules don't know: it waits.
-- **SQL edited directly:** parity-reviewer fixes do not go through `ai_check` yet, and the agent may still write to
-  `output/app/sql/` and `output/translations.json`. Both should be closed.
+- **Fixes after reconcile:** the agent may not edit queries (`output/app/sql/`, `output/translations.json`: denied
+  since 2026-12-18). parity-reviewer can only propose fixes until code applies them through `ai_check`, so a
+  mismatch escalates after 3 rounds today.
 - **Headless launcher:** it passes an `agent` function to `run_pipeline`, and will also write `logs/usage.json` (tokens, cost).
 - **Migration folder environment:** it has DuckDB (a normal dependency since 2026-12-16) but not Streamlit, so the
   synthetic app can't be started there yet. Streamlit is a development-only dependency today.

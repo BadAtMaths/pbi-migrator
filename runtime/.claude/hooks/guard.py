@@ -12,6 +12,9 @@ import sys
 from pathlib import Path
 
 WRITE_DIRS = ("parsed", "output", "logs")
+# Inside those, only the pbimig scripts write these: the app's queries reach it only through their checks.
+SCRIPT_ONLY_DIRS = ("output/app/sql",)
+SCRIPT_ONLY_FILES = ("output/translations.json",)
 SUBAGENTS = {"calc-translator", "page-builder", "parity-reviewer", "report-writer"}
 NO_EXTERNAL = {"WebFetch", "WebSearch"}
 READ_TOOLS = {"Read", "Grep", "Glob"}
@@ -65,6 +68,8 @@ def check_write(tool_input: dict, root: Path) -> str | None:
     path = resolve(raw, root)
     if path is None:
         return "write with no file path"
+    if any(inside(path, root / d) for d in SCRIPT_ONLY_DIRS) or path in {root / f for f in SCRIPT_ONLY_FILES}:
+        return f"only the pbimig scripts write {str(raw)[:120]}: queries enter the app through their checks"
     if any(inside(path, root / d) for d in WRITE_DIRS):
         return None
     return f"write only to parsed/, output/ or logs/, not {str(raw)[:120]}"

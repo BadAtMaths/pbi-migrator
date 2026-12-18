@@ -80,6 +80,10 @@ def test_settings_and_guard_agree():
     assert edit_allows == {f"{d}/**" for d in guard.WRITE_DIRS}
     agents = {r[len("Agent("):-1] for r in perms["allow"] if r.startswith("Agent(")}
     assert agents == guard.SUBAGENTS
+    # Files only scripts write: denied by both locks, as a folder (/**) or as one file.
+    script_only = {f"Edit(/{p}/**)" for p in guard.SCRIPT_ONLY_DIRS} | {f"Edit(/{p})" for p in guard.SCRIPT_ONLY_FILES}
+    assert script_only == {"Edit(/output/app/sql/**)", "Edit(/output/translations.json)"}
+    assert script_only <= set(perms["deny"])
 
 
 def test_guard_cases_are_well_formed():
