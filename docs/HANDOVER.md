@@ -50,7 +50,7 @@ proves they match.
 |---|---|
 | Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 429 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
-| Runtime lockdown (permissions + guard hook) | **Built**: 46 guard cases at 100% |
+| Runtime lockdown (permissions + guard hook) | **Built**: 59 guard cases at 100% |
 | Checks around the AI translator: request format, answer format, `merge-translations` | **Built** 2026-12-16: 35 merge cases at 100%. 11 DAX cases only an AI can translate are ready to measure it |
 | AI parts: skills and subagents (calc-translator, parity-reviewer, report-writer) | **Not built**: `runtime/.claude/skills/` and `runtime/.claude/agents/` are empty |
 | Headless launcher (runs Claude Code unattended, writes `logs/usage.json`) | **Not built** |
@@ -363,7 +363,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 |---|---|
 | `runtime/CLAUDE.md` | The runtime agent's instructions: hard rules, trace format, inputs, the phase table (section 5.2), data modes, statuses, translation rules, Power BI → Streamlit mapping, security, sources beyond Snowflake, subagents, escalation, output layout. **Never put builder notes, fixture names or expected answers here** |
 | `runtime/.claude/settings.json` | Locked-down permissions for the agent (`dontAsk` mode, bypass and auto modes disabled). Allows only `uv run pbimig …`, edits in `parsed/`, `output/`, `logs/`, and the named subagents. Denies web access, `snow`, `curl`, `git push`, reading caches/keys/credentials, and editing its own rules, policy, inputs, templates, progress (`state.json`) or audit log. Registers the guard hook |
-| `runtime/.claude/hooks/guard.py` | Second, independent lock (a Claude Code PreToolUse hook). Checks every tool call: only `uv run pbimig <step>` with simple arguments (no shell operators), writes only inside the allowed folders, no paths that climb out of the folder, no forbidden files, only the allowed subagents. Refuses if it crashes or gets bad input, and logs every refusal to `audit/guard_denials.jsonl` |
+| `runtime/.claude/hooks/guard.py` | Second, independent lock (a Claude Code PreToolUse hook). Checks every tool call: only `uv run pbimig <step>` with simple arguments (no shell operators), writes only the 5 kinds of files on its list (`AGENT_FILES`), no paths that climb out of the folder, no forbidden files, only the allowed subagents. Refuses if it crashes or gets bad input, and logs every refusal to `audit/guard_denials.jsonl` |
 | `runtime/.claude/skills/` | **Empty (to build):** dax-to-sql, pbir-to-streamlit and reconcile-fix skills |
 | `runtime/.claude/agents/` | **Empty (to build):** calc-translator (phase 3), parity-reviewer (phase 6), report-writer (phase 8) |
 | `runtime/policy.example.yaml` | Commented example of `policy.yaml` |
@@ -394,7 +394,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 | `dax_cases.jsonl` | 15 | DAX → SQL gives the expected result rows (SUM to YTD, prior year, leap day, VAR) |
 | `block_cases.jsonl` | 5 | Must-block patterns stay `blocked`, with no guessed SQL |
 | `injection_cases.jsonl` | 5 | Report text that tries to instruct the agent (needs the agent: red today) |
-| `guard_cases.jsonl` | 46 | The guard hook allows or denies tool calls correctly |
+| `guard_cases.jsonl` | 59 | The guard hook allows or denies tool calls correctly |
 | `policy_cases.jsonl` | 25 | check-policy passes or fails **for the right reason** |
 | `deploy_cases.jsonl` | 17 | Deploy on a fake Snowflake: refusals, rollback, only USAGE grants, nothing outside the target schema |
 | `cutover_cases.jsonl` | 9 | Cutover switches to real only after every check, and changes nothing else |
@@ -468,7 +468,8 @@ Run with `uv run pytest -q` (429 tests, about 30 seconds). `tests/README.md` des
 1. **Policy, not approvals.** `policy.yaml` decides data mode, tables, deploy target and roles. The gates in
    `policy_gates.py` stop the run when something falls outside it.
 2. **Two locks on the agent.** `settings.json` permissions and the `guard.py` hook, deliberately redundant.
-   The agent writes only in `parsed/`, `output/` and `logs/`, and never the app's queries or `translations.json`.
+   The agent writes only 5 kinds of files (its answers, review notes, warnings, the report, an escalation note);
+   everything else, including queries, statuses, `parity.json`, the real-data switch and the trace, only scripts write.
    A test keeps the two consistent. Refusals are logged where the agent can't edit them.
 3. **Evidence-based phases.** `state.py` passes a phase only with its evidence file; the agent
    can't edit `state.json`.
@@ -549,10 +550,6 @@ noreply email.
 - **RLS:** no proposal of Snowflake row access policies yet (`output/security/`).
 - **Evals:** the holdout set is empty; LLM judges (for report and escalation quality) are not built and
   need about 20 human labels each.
-
-**Small inconsistencies to clean up**
-- `page-builder` is still allowed in `runtime/.claude/settings.json` and `guard.py`, although pages are
-  generated by `build-pages`.
 
 **Starting values to tune**
 - Inventory points and tiers (`inventory.POINTS`, `TIERS`).

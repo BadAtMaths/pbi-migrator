@@ -31,7 +31,7 @@ def run_hook(folder: Path, stdin: str) -> subprocess.CompletedProcess:
 
 
 def test_hook_process_allows_and_denies(folder):
-    allowed = {"tool_name": "Write", "tool_input": {"file_path": str(folder / "output" / "x.py"), "content": ""}}
+    allowed = {"tool_name": "Write", "tool_input": {"file_path": str(folder / "output" / "MIGRATION_REPORT.md"), "content": ""}}
     assert run_hook(folder, json.dumps(allowed)).returncode == 0
     assert not (folder / "audit").exists()
 
@@ -55,7 +55,8 @@ def test_guard_uses_its_own_location_not_the_reported_cwd(folder, tmp_path):
 
 
 def test_relative_paths_resolve_inside_the_folder(folder):
-    assert guard.decide("Write", {"file_path": "output/app/x.py"}, folder) is None
+    assert guard.decide("Write", {"file_path": "logs/warnings.md"}, folder) is None
+    assert guard.decide("Write", {"file_path": "output/app/x.py"}, folder)  # app code is generated, not written
     assert guard.decide("Read", {"file_path": "input/pbip/TinySales.pbip"}, folder) is None
     assert guard.decide("Grep", {"pattern": "x", "glob": "../*.toml"}, folder)
 
@@ -77,13 +78,11 @@ def test_settings_lock_down_the_agent():
 def test_settings_and_guard_agree():
     perms = SETTINGS["permissions"]
     edit_allows = {r[len("Edit(/"):-1] for r in perms["allow"] if r.startswith("Edit(")}
-    assert edit_allows == {f"{d}/**" for d in guard.WRITE_DIRS}
+    assert edit_allows == set(guard.AGENT_FILES)  # anything else is refused (defaultMode dontAsk)
     agents = {r[len("Agent("):-1] for r in perms["allow"] if r.startswith("Agent(")}
     assert agents == guard.SUBAGENTS
-    # Files only scripts write: denied by both locks, as a folder (/**) or as one file.
-    script_only = {f"Edit(/{p}/**)" for p in guard.SCRIPT_ONLY_DIRS} | {f"Edit(/{p})" for p in guard.SCRIPT_ONLY_FILES}
-    assert script_only == {"Edit(/output/app/sql/**)", "Edit(/output/translations.json)"}
-    assert script_only <= set(perms["deny"])
+    # The app's queries and translations are also denied by name, in case an allow rule ever widens.
+    assert {"Edit(/output/app/sql/**)", "Edit(/output/translations.json)", "Edit(/state.json)"} <= set(perms["deny"])
 
 
 def test_guard_cases_are_well_formed():

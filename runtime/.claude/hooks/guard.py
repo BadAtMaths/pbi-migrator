@@ -11,11 +11,11 @@ import re
 import sys
 from pathlib import Path
 
-WRITE_DIRS = ("parsed", "output", "logs")
-# Inside those, only the pbimig scripts write these: the app's queries reach it only through their checks.
-SCRIPT_ONLY_DIRS = ("output/app/sql",)
-SCRIPT_ONLY_FILES = ("output/translations.json",)
-SUBAGENTS = {"calc-translator", "page-builder", "parity-reviewer", "report-writer"}
+# The only files the agent and its subagents write; * is any name without "/". Everything else in the folder is
+# written by the pbimig scripts, so their results (queries, statuses, parity, the real-data switch) cannot be faked.
+AGENT_FILES = ("output/model/batch_*.result.json", "logs/parity_review_*.md", "logs/warnings.md",
+               "output/MIGRATION_REPORT.md", "output/ESCALATION.md")
+SUBAGENTS = {"calc-translator", "parity-reviewer", "report-writer"}
 NO_EXTERNAL = {"WebFetch", "WebSearch"}
 READ_TOOLS = {"Read", "Grep", "Glob"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -68,11 +68,10 @@ def check_write(tool_input: dict, root: Path) -> str | None:
     path = resolve(raw, root)
     if path is None:
         return "write with no file path"
-    if any(inside(path, root / d) for d in SCRIPT_ONLY_DIRS) or path in {root / f for f in SCRIPT_ONLY_FILES}:
-        return f"only the pbimig scripts write {str(raw)[:120]}: queries enter the app through their checks"
-    if any(inside(path, root / d) for d in WRITE_DIRS):
+    if inside(path, root) and any(re.fullmatch(re.escape(p).replace(r"\*", "[^/]*"), path.relative_to(root).as_posix())
+                                  for p in AGENT_FILES):
         return None
-    return f"write only to parsed/, output/ or logs/, not {str(raw)[:120]}"
+    return f"only the pbimig scripts write {str(raw)[:120]}; you write only {', '.join(AGENT_FILES)}"
 
 
 def check_command(command) -> str | None:

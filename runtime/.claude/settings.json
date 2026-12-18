@@ -6,11 +6,12 @@
     "allow": [
       "Bash(uv run pbimig *)",
       "PowerShell(uv run pbimig *)",
-      "Edit(/parsed/**)",
-      "Edit(/output/**)",
-      "Edit(/logs/**)",
+      "Edit(/output/model/batch_*.result.json)",
+      "Edit(/logs/parity_review_*.md)",
+      "Edit(/logs/warnings.md)",
+      "Edit(/output/MIGRATION_REPORT.md)",
+      "Edit(/output/ESCALATION.md)",
       "Agent(calc-translator)",
-      "Agent(page-builder)",
       "Agent(parity-reviewer)",
       "Agent(report-writer)"
     ],
