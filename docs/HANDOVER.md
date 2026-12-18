@@ -350,7 +350,7 @@ Created by `scripts/new_migration.py`, then filled by the pipeline.
 |---|---|
 | `src/pbimig/cutover.py` | `pbimig cutover` (phase 5). In order: the app exists, the policy allows real data, the field check passes on real Snowflake metadata, the cutover gate passes. Only then does it change the single `MODE` line. A refusal changes nothing. Writes `logs/cutover.json` |
 | `src/pbimig/reconcile.py` | `pbimig reconcile` (phase 6). For each golden CSV: runs the visual's query in real mode at the export's slicer state (and RLS role) through the `snow` CLI, then compares rows by key with a rounding tolerance. Critical KPIs are marked. An RLS report needs exports for 2+ roles. Writes the reconciliation files and `output/app/parity.json` (removes the banner only when verified), and sets `reconciled` in the report map. Reports describe differences without copying data values |
-| `src/pbimig/deploy.py` | `pbimig deploy [--dry-run]` (phase 7). Writes `snowflake.yml` and `requirements.txt`, then: re-checks the gate, verifies account and deploy role, refuses to overwrite unless allowed (the old app is renamed aside, not dropped), deploys with `snow streamlit deploy`, grants USAGE only to listed roles, and rolls back on any failure. Never grants SELECT or creates roles/policies. Outcomes: `deployed`, `refused`, `rolled_back`, `rollback_failed`, `dry_run` |
+| `src/pbimig/deploy.py` | `pbimig deploy [--dry-run]` (phase 7). Writes `snowflake.yml` (only keys the Snowflake CLI documents, plus the policy's optional `external_access_integrations`) and `requirements.txt`, then: re-checks the gate, verifies account and deploy role, refuses to overwrite unless allowed (the old app is renamed aside, not dropped), deploys with `snow streamlit deploy`, grants USAGE only to listed roles, and rolls back on any failure. Never grants SELECT or creates roles/policies. Outcomes: `deployed`, `refused`, `rolled_back`, `rollback_failed`, `dry_run`. Caller's rights: after `snow streamlit deploy` it switches the app to the container runtime (`ALTER STREAMLIT … SET RUNTIME_NAME … COMPUTE_POOL …`) before any viewer gets USAGE |
 | `src/pbimig/metrics.py` | `pbimig metrics` (phase 8). Every number comes from the run's own files: status mix, rule vs AI share, reconcile pass rates, phases, escalations, fix rounds, auto-resolution, deploy outcome, tokens/cost (from `logs/usage.json`). A missing file gives `null`, not 0. Writes `output/metrics.json` |
 
 ### 8.2 App templates: `templates/`
@@ -527,8 +527,11 @@ noreply email.
 ## 11. Known gaps and open decisions
 
 **Never run for real yet**
-- Real Snowflake account: `snow sql` JSON parsing, `--role`, `snowflake.yml` and the container-runtime
-  deploy follow the documentation only.
+- Real Snowflake account: the commands were checked against the Snowflake documentation on 2026-12-18
+  (`snow sql -c --role --format json`, `snow connection test`, `snowflake.yml` keys, container runtime, restricted
+  caller's rights, SHOW/ALTER/GRANT/DROP STREAMLIT), but never run. Not documented, so to watch in the first trial:
+  the JSON shape of `snow connection test` and of several statements in one `snow sql`, and `ALTER STREAMLIT …
+  RENAME TO` with a fully qualified new name (the docs' example uses a bare name).
 - Real Claude Code: the permission rules and guard hook have never been loaded by an actual run.
 - Real Power BI reports: only the made-up fixture so far. Parse coverage and inventory points need real
   reports; time-intelligence rules (leap day, month-end) need a real golden export.

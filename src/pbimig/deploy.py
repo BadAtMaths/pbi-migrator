@@ -6,10 +6,12 @@ Steps (each one logged in logs/deploy.json; nothing in Snowflake changes before 
   1. check-policy --phase deploy again (never trust an earlier result) + app checks: streamlit_app.py exists,
      data_layer.py is in real mode with the policy's RIGHTS_MODEL (so an RLS report never runs as the owner).
   2. write output/app/snowflake.yml (the Snowflake CLI project file) from policy + config only. Caller's rights
-     -> container runtime (compute_pool + runtime_name) and requirements.txt with Streamlit >= 1.53.1.
+     -> requirements.txt with Streamlit >= 1.53.1 (and the container runtime, set in step 5).
   3. connection lands on the policy account; the deploy role is the role in effect.
   4. app exists? Not allowed to overwrite -> stop. Allowed -> rename it aside (NAME__PBIMIG_PREV).
-  5. `snow streamlit deploy`, GRANT USAGE to each policy usage role (nothing else), check the app exists.
+  5. `snow streamlit deploy`; caller's rights: ALTER STREAMLIT ... SET RUNTIME_NAME + COMPUTE_POOL (container
+     runtime; snowflake.yml has no documented key for it); GRANT USAGE to each policy usage role (nothing else);
+     check the app exists.
   6. failure in 5 -> roll back: drop what this run created, rename the old app back.
      Success -> drop the set-aside old app.
 Status: deployed | dry_run | refused (nothing changed) | rolled_back | rollback_failed (escalate: a human must look).
@@ -114,8 +116,8 @@ class Deployer:
                   "artifacts": files}
         if (self.app_dir / "app_pages").is_dir():
             entity["pages_dir"] = "app_pages"
-        if self.dep["rights_model"] == "caller":
-            entity.update(runtime_name=CONTAINER_RUNTIME, compute_pool=self.dep["compute_pool"].upper())
+        if self.dep.get("external_access_integrations"):  # e.g. to install requirements.txt packages from PyPI
+            entity["external_access_integrations"] = [n.upper() for n in self.dep["external_access_integrations"]]
         text = "# Written by pbimig deploy from policy.yaml + migration_config.yaml. Do not edit.\n"
         text += yaml.safe_dump({"definition_version": 2, "entities": {"app": entity}}, sort_keys=True)
         (self.app_dir / "snowflake.yml").write_text(text, encoding="utf-8", newline="\n")
@@ -147,6 +149,10 @@ class Deployer:
     def ship(self) -> None:
         self.snow(["streamlit", "deploy"], role=self.dep["role"], cwd=self.app_dir)
         self.step("deploy", True, f"snow streamlit deploy -> {self.fqn}")
+        if self.dep["rights_model"] == "caller":  # restricted caller's rights exist only on the container runtime
+            pool = self.dep["compute_pool"].upper()
+            self.sql(f"ALTER STREAMLIT {self.fqn} SET RUNTIME_NAME = '{CONTAINER_RUNTIME}' COMPUTE_POOL = {pool}")
+            self.step("runtime", True, f"container runtime {CONTAINER_RUNTIME} on compute pool {pool}")
         for usage_role in self.dep["usage_roles"]:
             self.sql(f"GRANT USAGE ON STREAMLIT {self.fqn} TO ROLE {usage_role.upper()}")
         self.step("grants", True, f"USAGE to {', '.join(r.upper() for r in self.dep['usage_roles'])}")

@@ -12,7 +12,7 @@ TOP_KEYS = {"policy_version", "max_data_mode", "min_parse_coverage_pct", "min_re
             "snowflake", "deploy", "external_sources_allowed"}
 SNOWFLAKE_KEYS = {"connection", "account", "role", "read_tables"}
 DEPLOY_KEYS = {"allowed", "database", "schema", "role", "query_warehouse", "compute_pool", "rights_model",
-               "allow_overwrite", "usage_roles"}
+               "allow_overwrite", "usage_roles", "external_access_integrations"}
 
 
 def mode_allows(policy: dict, mode: str) -> bool:
@@ -85,4 +85,7 @@ def check_deploy(deploy, mode) -> list[str]:
     roles = deploy.get("usage_roles")
     if not isinstance(roles, list) or not roles or not all(is_sf_name(r, 1) for r in roles):
         problems.append("policy.deploy: usage_roles must list at least one role")
+    access = deploy.get("external_access_integrations", [])
+    if not isinstance(access, list) or not all(is_sf_name(a, 1) for a in access):
+        problems.append("policy.deploy: external_access_integrations must be a list of integration names")
     return problems

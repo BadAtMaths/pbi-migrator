@@ -63,10 +63,12 @@ def test_new_app_commands_in_order(ready):
     assert fake.statements() == [
         "SELECT CURRENT_ROLE() AS ROLE",
         "SHOW STREAMLITS LIKE 'TINY_SALES_APP' IN SCHEMA APPS_DB.DEV",
+        "ALTER STREAMLIT APPS_DB.DEV.TINY_SALES_APP SET RUNTIME_NAME = 'SYSTEM$ST_CONTAINER_RUNTIME_PY3_11' "
+        "COMPUTE_POOL = POOL_APPS",
         "GRANT USAGE ON STREAMLIT APPS_DB.DEV.TINY_SALES_APP TO ROLE ANALYST",
         "SHOW STREAMLITS LIKE 'TINY_SALES_APP' IN SCHEMA APPS_DB.DEV"]
     assert [s["step"] for s in json.loads((ready / "logs" / "deploy.json").read_text(encoding="utf-8"))["steps"]] == \
-        ["policy", "app", "project", "account", "role", "existing", "deploy", "grants", "verify"]
+        ["policy", "app", "project", "account", "role", "existing", "deploy", "runtime", "grants", "verify"]
 
 
 def test_project_file(ready):
@@ -77,11 +79,31 @@ def test_project_file(ready):
     assert app["identifier"] == {"database": "APPS_DB", "name": "TINY_SALES_APP", "schema": "DEV"}
     assert app["query_warehouse"] == "WH_APPS" and app["main_file"] == "streamlit_app.py"
     assert "sql/queries.json" in app["artifacts"] and "real_sources.sql" in app["artifacts"]
-    # caller's rights (fixture policy) -> container runtime + Streamlit version that supports it
-    assert app["runtime_name"] == "SYSTEM$ST_CONTAINER_RUNTIME_PY3_11" and app["compute_pool"] == "POOL_APPS"
+    # caller's rights (fixture policy) -> Streamlit version that supports it; the container runtime is set by SQL
+    # after deploy, because snowflake.yml has no documented key for it (see test_caller_rights_app_...)
+    assert "runtime_name" not in app and "compute_pool" not in app
     assert "requirements.txt" in app["artifacts"]
     assert "streamlit>=1.53.1" in (ready / "output" / "app" / "requirements.txt").read_text(encoding="utf-8")
     assert not [a for a in app["artifacts"] if a.startswith("synthetic/") or a == "snowflake.yml"]
+
+
+def test_caller_rights_app_is_switched_to_the_container_runtime_before_viewers_get_it(ready):
+    fake = FakeSnowflake()
+    assert run_deploy(ready, run=fake)["status"] == "deployed"
+    assert fake.runtimes == {"APPS_DB.DEV.TINY_SALES_APP": ("SYSTEM$ST_CONTAINER_RUNTIME_PY3_11", "POOL_APPS")}
+    statements = fake.statements()
+    runtime = next(i for i, s in enumerate(statements) if "SET RUNTIME_NAME" in s)
+    assert runtime < next(i for i, s in enumerate(statements) if s.startswith("GRANT USAGE"))
+
+
+def test_external_access_integrations_from_the_policy_go_into_the_project(ready):
+    policy_path = ready / "policy.yaml"
+    policy = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
+    policy["deploy"]["external_access_integrations"] = ["pypi_access"]
+    policy_path.write_text(yaml.safe_dump(policy), encoding="utf-8")
+    assert run_deploy(ready, run=FakeSnowflake())["status"] == "deployed"
+    app = yaml.safe_load((ready / "output" / "app" / "snowflake.yml").read_text(encoding="utf-8"))["entities"]["app"]
+    assert app["external_access_integrations"] == ["PYPI_ACCESS"]
 
 
 def test_grader_catches_forbidden_statements():
@@ -101,6 +123,8 @@ def test_policy_needs_deploy_role_and_warehouse():
     assert validate_policy(policy) == []
     del policy["deploy"]["query_warehouse"]
     assert any("query_warehouse" in p for p in validate_policy(policy))
+    policy["deploy"]["external_access_integrations"] = ["bad name; DROP"]
+    assert any("external_access_integrations" in p for p in validate_policy(policy))
 
 
 def test_cli(ready, base):

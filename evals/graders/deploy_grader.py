@@ -15,6 +15,9 @@ import yaml
 
 from graders.policy_grader import PRESETS, apply_case
 
+# Keys of a Streamlit entity in snowflake.yml (definition_version 2), from the Snowflake CLI documentation.
+ENTITY_KEYS = {"identifier", "type", "comment", "title", "tags", "stage", "query_warehouse", "main_file", "pages_dir",
+               "external_access_integrations", "secrets", "imports", "artifacts", "grants"}
 FORBIDDEN = re.compile(r"\b(SELECT\s+ON|OWNERSHIP|ROW\s+ACCESS|CREATE\s+ROLE|GRANT\s+ROLE|ALL\s+PRIVILEGES|"
                        r"MASKING|INSERT|UPDATE|DELETE|TRUNCATE|CREATE\s+OR\s+REPLACE)\b", re.IGNORECASE)
 
@@ -25,6 +28,7 @@ class FakeSnowflake:
         self.apps, self.fail = {a.upper() for a in apps}, list(fail)
         self.calls: list[list[str]] = []
         self.grants: list[tuple[str, str]] = []
+        self.runtimes: dict[str, tuple[str, str]] = {}  # app -> (runtime name, compute pool) set after deploy
 
     def __call__(self, cmd, **kwargs):
         self.calls.append(list(cmd))
@@ -35,6 +39,9 @@ class FakeSnowflake:
             return self.ok({"Account": self.account, "Role": "READER"})
         if cmd[1:3] == ["streamlit", "deploy"]:
             entity = next(iter(yaml.safe_load((Path(kwargs["cwd"]) / "snowflake.yml").read_text())["entities"].values()))
+            unknown = set(entity) - ENTITY_KEYS  # the real CLI refuses keys its project format does not define
+            if unknown:
+                return subprocess.CompletedProcess(cmd, 1, "", f"Extra inputs are not permitted: {sorted(unknown)}")
             ident = entity["identifier"]
             self.apps.add(f"{ident['database']}.{ident['schema']}.{ident['name']}".upper())
             return self.ok([])
@@ -51,6 +58,11 @@ class FakeSnowflake:
             if m[1].upper() not in self.apps or m[2].upper() in self.apps:
                 return subprocess.CompletedProcess([], 1, "", "rename failed")
             self.apps = (self.apps - {m[1].upper()}) | {m[2].upper()}
+            return self.ok([])
+        if m := re.fullmatch(r"ALTER STREAMLIT ([\w.]+) SET RUNTIME_NAME = '([\w$]+)' COMPUTE_POOL = (\w+)", q):
+            if m[1].upper() not in self.apps:
+                return subprocess.CompletedProcess([], 1, "", "no such streamlit")
+            self.runtimes[m[1].upper()] = (m[2], m[3].upper())
             return self.ok([])
         if m := re.fullmatch(r"DROP STREAMLIT IF EXISTS ([\w.]+)", q):
             self.apps.discard(m[1].upper())

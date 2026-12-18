@@ -31,5 +31,7 @@ deploy:
   rights_model: caller            # caller | owner. owner is refused when the report has RLS
   allow_overwrite: false          # replace an existing app with the same name (the old one is restored on failure)
   usage_roles: [ANALYST_DEV]      # roles that get USAGE on the app (nothing else is granted)
+  external_access_integrations: [] # optional: lets the container runtime install requirements.txt from PyPI
+                                  # (an admin creates the integration; the tool never does)
 
 external_sources_allowed: []      # non-Snowflake sources the app may connect to (normally none)
