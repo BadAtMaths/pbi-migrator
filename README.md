@@ -3,6 +3,7 @@
 Migrates production Power BI reports (PBIP format) to Streamlit in Snowflake apps.
 Read `CLAUDE.md` for the full design and the rules of this repo.
 **New to the project?** Start with [`docs/HANDOVER.md`](docs/HANDOVER.md): end-to-end flow and every component, with its path.
+**Running a real report?** Follow [`docs/REAL_TRIAL.md`](docs/REAL_TRIAL.md).
 
 **Status (2026-12-18):** every plain-code step of the pipeline is built and tested, the runtime's subagents are
 written and `pbimig launch` runs a migration unattended. The AI parts have not been measured with real Claude Code

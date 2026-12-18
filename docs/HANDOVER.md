@@ -48,7 +48,7 @@ proves they match.
 
 | Area | Status |
 |---|---|
-| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 443 unit tests, every L0 eval metric at 100 |
+| Every plain-code step (inventory → parse → plan → translate → synthetic data → pages → cutover → reconcile → deploy → metrics, plus state/resume and trace) | **Built and tested**: 481 unit tests, every L0 eval metric at 100 |
 | DAX rule library | **Built**. Covers SUM/AVERAGE/MIN/MAX, COUNT/COUNTROWS/DISTINCTCOUNT, SUMX-style iterators, DIVIDE, `+`/`-`, CALCULATE with column filters and `ALL(fact)`, VAR/RETURN, TOTALYTD/DATESYTD/SAMEPERIODLASTYEAR. All 15 DAX eval cases are translated by rules |
 | Runtime lockdown (permissions + guard hook) | **Built**: 60 guard cases at 100% |
 | Checks around the AI translator: request format, answer format, `merge-translations` | **Built** 2026-12-16: 35 merge cases at 100%. 11 DAX cases only an AI can translate are ready to measure it |
@@ -122,8 +122,10 @@ Then, inside `migrations/tiny-sales/`:
 uv run pbimig run
 ```
 
-It runs every phase and stops with exit code 3 at the report, which is an AI step that isn't built yet. Create
-`output/MIGRATION_REPORT.md` by hand and run it again: the migration is done.
+It runs every phase and stops with exit code 3 at the report: the report-writer is an AI step. Either create
+`output/MIGRATION_REPORT.md` by hand and run it again, or use `uv run pbimig launch` instead of `run`, which starts
+a Claude Code session for each AI step (needs `ANTHROPIC_API_KEY`). For a real report and a real Snowflake account,
+follow [`REAL_TRIAL.md`](REAL_TRIAL.md).
 Run `uv run scripts/new_migration.py --help` to see all options.
 
 ---
@@ -578,8 +580,9 @@ noreply email.
    date format, missing rows) and fixes proposed in a structured format that code applies.
 4. **report-writer** (phase 8 AI): written 2026-12-18. Later: facts filled from templates, AI writing only the summary.
 5. **Headless launcher**: `pbimig launch`, done 2026-12-18.
-6. **First real trial:** a test Snowflake account and role, a filled-in policy, and a few anonymised sample
-   reports with golden exports. The reports go into the holdout set.
+6. **First real trial:** ready since 2026-12-18. Step by step in [`REAL_TRIAL.md`](REAL_TRIAL.md): Linux setup, the
+   Snowflake roles an admin creates, then synthetic → real without deploy → deploy, one report at a time. The reports
+   (anonymised, definitions only) go into the holdout set.
 
 ---
 
@@ -587,6 +590,7 @@ noreply email.
 
 | Need | Go to |
 |---|---|
+| Run the first real migration (Linux, Snowflake, API key) | `docs/REAL_TRIAL.md` |
 | Design rules, requirements, practices and where each lives | `CLAUDE.md` |
 | What the migration agent is told | `runtime/CLAUDE.md` |
 | Command overview | `README.md` |

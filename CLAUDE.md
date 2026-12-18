@@ -61,6 +61,7 @@ should become a rule in code. This is the main lever for determinism.
 pbi-migrator/
   CLAUDE.md                    ← this file (builder)
   docs/HANDOVER.md             ← handover guide: end-to-end flow + every component (keep it current)
+  docs/REAL_TRIAL.md           ← step-by-step first real trial (Linux, Snowflake roles, three stages)
   pyproject.toml
   src/pbimig/
     inventory.py   parse_pbip.py   dax_rules/   check_fields.py   policy.py   policy_gates.py
@@ -68,11 +69,12 @@ pbi-migrator/
     preflight.py   migration_folder.py  migration_config.py  translate_rules.py  yaml_rules.py
     plan.py        report_map.py   cutover.py   trace.py   run.py
     ai_request.py  ai_check.py     merge_translations.py   ← what the AI translator gets; may its SQL enter the app?
+    launch.py                      ← unattended runs: each AI step is a headless Claude Code session
   templates/                   ← helpers.py, data_layer.py, visual_map.yaml (snowflake.yml is written by deploy.py)
   runtime/                     ← THE PRODUCT, copied into each migration folder
     CLAUDE.md
     .claude/settings.json      ← locked-down permissions for the runtime agent
-    .claude/skills/            ← pbi-to-streamlit, dax-to-sql, pbir-to-streamlit, reconcile-fix
+    .claude/skills/            ← dax-to-sql (the translator's reference; pages and reconcile are plain code)
     .claude/agents/            ← calc-translator, parity-reviewer, report-writer (spec-drafter replaced by plan.py, page-builder by build_pages.py)
     policy.example.yaml
     migration_config.example.yaml
